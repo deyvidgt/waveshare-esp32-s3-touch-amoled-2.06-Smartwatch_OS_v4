@@ -53,6 +53,14 @@ jobs:
           cp "$FIRMWARE_BIN" Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
           test -f Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
 
+      - name: Build LittleFS image
+        run: |
+          MKLITTLEFS="$(find "$HOME/.arduino15/packages/esp32/tools/mklittlefs" \
+            -type f -name mklittlefs -print -quit)"
+          test -n "$MKLITTLEFS"
+          "$MKLITTLEFS" -c data -s 0x6C0000 littlefs.bin
+          "$MKLITTLEFS" -l littlefs.bin
+
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -61,6 +69,7 @@ jobs:
           TAG_NAME="${GITHUB_REF_NAME}"
           gh release create "$TAG_NAME" \
             Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin \
+            littlefs.bin \
             data/fonts/roboto.ttf \
             licenses/Roboto-OFL.txt \
             --title "Smartwatch OS ${TAG_NAME}" \

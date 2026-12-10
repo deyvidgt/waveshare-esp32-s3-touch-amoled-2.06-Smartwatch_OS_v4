@@ -25,7 +25,7 @@ The board package's default upload-size limit is too small for this firmware, so
 
 ## GitHub OTA releases
 
-Push a version tag such as `v4.1.7`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
+Push a version tag such as `v4.1.8`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin`, `littlefs.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
 
 If publishing under another GitHub owner or repository, update `GITHUB_OWNER` and `GITHUB_REPOSITORY` in the sketch.
 
@@ -43,4 +43,10 @@ Em Configuracoes, toque no lado esquerdo/direito da linha **Fonte** para escolhe
 | Elephant | `/fonts/elephant.ttf` |
 | MiSans | `/fonts/misans.ttf` |
 
-Roboto esta incluido em `data/fonts/roboto.ttf` sob SIL Open Font License 1.1; veja `licenses/Roboto-OFL.txt`. A Release tambem disponibiliza o TTF e a licenca. Para usar Roboto, grave `data/` no LittleFS do relogio usando uma ferramenta de upload de filesystem para ESP32. Para usar as outras fontes, adicione os TTF licenciados correspondentes em `data/fonts/` e grave novamente o LittleFS. O firmware usa a fonte bitmap padrao se o arquivo selecionado estiver ausente ou invalido; o estado aparece abaixo da linha Fonte. Arial, Segoe UI, Comic Sans MS, Times New Roman e Elephant sao proprietarias; obtenha-as de uma instalacao licenciada e respeite os termos de uso. Verifique tambem a licenca de redistribuicao de MiSans antes de incluir o arquivo.
+Roboto esta incluido em `data/fonts/roboto.ttf` sob SIL Open Font License 1.1; veja `licenses/Roboto-OFL.txt`. A Release tambem inclui o TTF e uma imagem LittleFS (`littlefs.bin`) com a fonte. Para gravar a imagem via USB no esquema `default_32MB`, use o offset LittleFS da particao:
+
+```powershell
+esptool --chip esp32s3 --port COMx write-flash 0x1910000 littlefs.bin
+```
+
+Isso substitui os dados existentes no LittleFS. Para usar as outras fontes, adicione os TTF licenciados correspondentes em `data/fonts/` e gere/grave novamente a imagem. A fonte selecionada e aplicada a todo o texto enviado pelo canvas; se o TTF estiver ausente ou invalido, o firmware usa a fonte GFX padrao e mostra o estado nas Configuracoes. Arial, Segoe UI, Comic Sans MS, Times New Roman e Elephant sao proprietarias; obtenha-as de uma instalacao licenciada e respeite os termos de uso. Verifique tambem a licenca de redistribuicao de MiSans antes de incluir o arquivo.

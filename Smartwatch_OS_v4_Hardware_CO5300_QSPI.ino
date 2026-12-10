@@ -42,14 +42,51 @@ static constexpr int IIC_SCL = 14;
 #define TFT_WHITE 0xFFFF
 #define TFT_YELLOW 0xFFE0
 
+OpenFontRender trueTypeFont;
+bool trueTypeFontLoaded = false;
+
+class FontAwareCanvas : public Arduino_Canvas {
+ public:
+  using Arduino_Canvas::Arduino_Canvas;
+  using Arduino_Canvas::print;
+  using Arduino_Canvas::println;
+
+  void setCursor(int16_t x, int16_t y);
+  void setTextSize(uint8_t size);
+  void setTextSize(uint8_t sizeX, uint8_t sizeY);
+  void setTextSize(uint8_t sizeX, uint8_t sizeY, uint8_t pixelMargin);
+  void setTextColor(uint16_t color);
+  void setTextColor(uint16_t color, uint16_t background);
+  void setTextWrap(bool wrap);
+  size_t print(const char* text);
+  size_t print(const String& text);
+  size_t println(const char* text);
+  size_t println(const String& text);
+  size_t write(uint8_t value) override;
+
+ private:
+  void drawFontGlyph();
+  int32_t fontCursorX = 0;
+  int32_t fontCursorY = 0;
+  int32_t fontLineStartX = 0;
+  unsigned int fontPixelSize = 8;
+  uint16_t fontForeground = TFT_WHITE;
+  uint16_t fontBackground = TFT_BLACK;
+  bool fontBackgroundOpaque = false;
+  bool fontWrap = true;
+  uint8_t utf8Bytes[5] = {0};
+  uint8_t utf8Length = 0;
+  uint8_t utf8ExpectedLength = 0;
+};
+
 static Arduino_DataBus *displayBus = new Arduino_ESP32QSPI(
   LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
 static Arduino_CO5300 *displayPanel = new Arduino_CO5300(
   displayBus, LCD_RESET, 0, LCD_WIDTH, LCD_HEIGHT, 22, 0, 0, 0);
 // Canvas é recomendado para o CO5300: desenha no framebuffer e envia com flush().
-static Arduino_Canvas *displayCanvas = new Arduino_Canvas(
+static FontAwareCanvas *displayCanvas = new FontAwareCanvas(
   LCD_WIDTH, LCD_HEIGHT, displayPanel);
-static Arduino_Canvas &lcd = *displayCanvas;
+static FontAwareCanvas &lcd = *displayCanvas;
 
 // Estados do Sistema (Firmware Totalmente Integrado com LittleFS, IMU, I2S, Toque CST816T e NTP/BLE)
 enum AppState {
@@ -105,7 +142,7 @@ enum AppState {
 
 AppState currentScreen = STATE_MENU;
 
-static const char* FIRMWARE_VERSION = "4.1.6";
+static const char* FIRMWARE_VERSION = "4.1.7";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
@@ -192,8 +229,6 @@ unsigned long menuPageAnimationUntil = 0;
 int menuPageAnimationDirection = 0;
 Preferences preferences;
 BLEServer bleServer;
-OpenFontRender trueTypeFont;
-bool trueTypeFontLoaded = false;
 uint8_t *trueTypeFontData = nullptr;
 size_t trueTypeFontSize = 0;
 struct FontOption {
@@ -407,6 +442,170 @@ void selectFont(int direction) {
   needsRedraw = true;
 }
 
+void FontAwareCanvas::setCursor(int16_t x, int16_t y) {
+  Arduino_Canvas::setCursor(x, y);
+  fontCursorX = x;
+  fontCursorY = y;
+  fontLineStartX = x;
+}
+
+void FontAwareCanvas::setTextSize(uint8_t size) {
+  Arduino_Canvas::setTextSize(size);
+  fontPixelSize = static_cast<unsigned int>(size ? size : 1) * 8;
+}
+
+void FontAwareCanvas::setTextSize(uint8_t sizeX, uint8_t sizeY) {
+  Arduino_Canvas::setTextSize(sizeX, sizeY);
+  uint8_t size = sizeX > sizeY ? sizeX : sizeY;
+  fontPixelSize = static_cast<unsigned int>(size ? size : 1) * 8;
+}
+
+void FontAwareCanvas::setTextSize(uint8_t sizeX, uint8_t sizeY,
+                                  uint8_t pixelMargin) {
+  Arduino_Canvas::setTextSize(sizeX, sizeY, pixelMargin);
+  uint8_t size = sizeX > sizeY ? sizeX : sizeY;
+  fontPixelSize = static_cast<unsigned int>(size ? size : 1) * 8;
+}
+
+void FontAwareCanvas::setTextColor(uint16_t color) {
+  Arduino_Canvas::setTextColor(color);
+  fontForeground = color;
+  fontBackground = color;
+  fontBackgroundOpaque = false;
+}
+
+void FontAwareCanvas::setTextColor(uint16_t color, uint16_t background) {
+  Arduino_Canvas::setTextColor(color, background);
+  fontForeground = color;
+  fontBackground = background;
+  fontBackgroundOpaque = true;
+}
+
+void FontAwareCanvas::setTextWrap(bool wrap) {
+  Arduino_Canvas::setTextWrap(wrap);
+  fontWrap = wrap;
+}
+
+size_t FontAwareCanvas::print(const char* text) {
+  if (text == nullptr) {
+    return 0;
+  }
+  if (!trueTypeFontLoaded) {
+    return Arduino_Canvas::print(text);
+  }
+
+  size_t textLength = strlen(text);
+  if (strchr(text, '\n') || strchr(text, '\r')) {
+    for (size_t i = 0; i < textLength; ++i) {
+      write(static_cast<uint8_t>(text[i]));
+    }
+    return textLength;
+  }
+
+  trueTypeFont.setFontSize(fontPixelSize);
+  trueTypeFont.setBackgroundFillMethod(
+    fontBackgroundOpaque ? BgFillMethod::Block : BgFillMethod::None);
+  uint32_t textWidth = trueTypeFont.getTextWidth("%s", text);
+  if (fontWrap && fontCursorX > fontLineStartX &&
+      fontCursorX + textWidth > width()) {
+    for (size_t i = 0; i < textLength; ++i) {
+      write(static_cast<uint8_t>(text[i]));
+    }
+    return textLength;
+  }
+
+  trueTypeFont.drawString(text, fontCursorX, fontCursorY,
+                          fontForeground, fontBackground);
+  fontCursorX += textWidth;
+  Arduino_Canvas::setCursor(fontCursorX, fontCursorY);
+  return textLength;
+}
+
+size_t FontAwareCanvas::print(const String& text) {
+  return print(text.c_str());
+}
+
+size_t FontAwareCanvas::println(const char* text) {
+  size_t written = print(text);
+  return written + Arduino_Canvas::println();
+}
+
+size_t FontAwareCanvas::println(const String& text) {
+  return println(text.c_str());
+}
+
+size_t FontAwareCanvas::write(uint8_t value) {
+  if (!trueTypeFontLoaded) {
+    return Arduino_Canvas::write(value);
+  }
+  if (value == '\r') {
+    return 1;
+  }
+  if (value == '\n') {
+    utf8Length = 0;
+    utf8ExpectedLength = 0;
+    fontCursorX = fontLineStartX;
+    fontCursorY += fontPixelSize + fontPixelSize / 4;
+    Arduino_Canvas::setCursor(fontCursorX, fontCursorY);
+    return 1;
+  }
+
+  if (utf8ExpectedLength == 0) {
+    if (value < 0x80) {
+      utf8Bytes[0] = value;
+      utf8Length = 1;
+      drawFontGlyph();
+      utf8Length = 0;
+      return 1;
+    }
+
+    if ((value & 0xE0) == 0xC0) {
+      utf8ExpectedLength = 2;
+    } else if ((value & 0xF0) == 0xE0) {
+      utf8ExpectedLength = 3;
+    } else if ((value & 0xF8) == 0xF0) {
+      utf8ExpectedLength = 4;
+    } else {
+      return 1;
+    }
+    utf8Bytes[0] = value;
+    utf8Length = 1;
+    return 1;
+  }
+
+  if ((value & 0xC0) != 0x80) {
+    utf8Length = 0;
+    utf8ExpectedLength = 0;
+    return write(value);
+  }
+
+  utf8Bytes[utf8Length++] = value;
+  if (utf8Length == utf8ExpectedLength) {
+    drawFontGlyph();
+    utf8Length = 0;
+    utf8ExpectedLength = 0;
+  }
+  return 1;
+}
+
+void FontAwareCanvas::drawFontGlyph() {
+  utf8Bytes[utf8Length] = '\0';
+  trueTypeFont.setFontSize(fontPixelSize);
+  trueTypeFont.setBackgroundFillMethod(
+    fontBackgroundOpaque ? BgFillMethod::Block : BgFillMethod::None);
+  uint32_t glyphWidth = trueTypeFont.getTextWidth("%s", utf8Bytes);
+  if (fontWrap && fontCursorX > fontLineStartX &&
+      fontCursorX + glyphWidth > width()) {
+    fontCursorX = fontLineStartX;
+    fontCursorY += fontPixelSize + fontPixelSize / 4;
+  }
+  trueTypeFont.drawString(reinterpret_cast<const char*>(utf8Bytes),
+                          fontCursorX, fontCursorY,
+                          fontForeground, fontBackground);
+  fontCursorX += glyphWidth;
+  Arduino_Canvas::setCursor(fontCursorX, fontCursorY);
+}
+
 void drawScreenTransition() {
   lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2, 286, TFT_CYAN);
   lcd.flush();
@@ -417,7 +616,10 @@ void drawTypography(uint8_t size, uint16_t color, uint16_t background,
                     int x, int y, const char* text) {
   if (trueTypeFontLoaded) {
     trueTypeFont.setFontSize(static_cast<unsigned int>(size) * 8);
+    trueTypeFont.setBackgroundFillMethod(
+      color == background ? BgFillMethod::None : BgFillMethod::Block);
     trueTypeFont.drawString(text, x, y, color, background);
+    lcd.setCursor(x + trueTypeFont.getTextWidth("%s", text), y);
     return;
   }
 
