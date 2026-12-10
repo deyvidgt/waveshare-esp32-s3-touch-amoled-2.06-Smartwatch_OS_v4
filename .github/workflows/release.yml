@@ -43,8 +43,14 @@ jobs:
 
       - name: Rename firmware asset
         run: |
-          cp build/Smartwatch_OS_v4_Hardware_CO5300_QSPI/Smartwatch_OS_v4_Hardware_CO5300_QSPI.ino.bin \
-            Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
+          FIRMWARE_BIN="$(find . -type f \
+            -name 'Smartwatch_OS_v4_Hardware_CO5300_QSPI*.bin' \
+            ! -name '*.bootloader.bin' \
+            ! -name '*.partitions.bin' \
+            ! -name '*.merged.bin' \
+            -print -quit)"
+          test -n "$FIRMWARE_BIN"
+          cp "$FIRMWARE_BIN" Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
           test -f Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
 
       - name: Create GitHub Release

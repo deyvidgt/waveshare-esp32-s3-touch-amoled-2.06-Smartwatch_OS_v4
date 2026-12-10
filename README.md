@@ -25,7 +25,7 @@ The board package's default upload-size limit is too small for this firmware, so
 
 ## GitHub OTA releases
 
-Push a version tag such as `v4.1.5`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin` to the Release. The watch checks the latest Release from Settings.
+Push a version tag such as `v4.1.6`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin` to the Release. The watch checks the latest Release from Settings.
 
 If publishing under another GitHub owner or repository, update `GITHUB_OWNER` and `GITHUB_REPOSITORY` in the sketch.
 
