@@ -105,9 +105,9 @@ enum AppState {
 
 AppState currentScreen = STATE_MENU;
 
-static const char* FIRMWARE_VERSION = "4.1.0";
+static const char* FIRMWARE_VERSION = "4.1.1";
 static const char* GITHUB_OWNER = "deyvidgt";
-static const char* GITHUB_REPOSITORY = "Smartwatch_OS_v4_Hardware_CO5300_QSPI";
+static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
 
 // Variáveis de Sistema

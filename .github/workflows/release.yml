@@ -35,7 +35,7 @@ jobs:
             --fqbn "esp32:esp32:waveshare_esp32_s3_touch_amoled_206:PartitionScheme=default_32MB,PSRAM=enabled,FlashMode=qio" \
             --build-property upload.maximum_size=13107200 \
             --export-binaries \
-            Smartwatch_OS_v4_Hardware_CO5300_QSPI
+            Smartwatch_OS_v4_Hardware_CO5300_QSPI.ino
 
       - name: Rename firmware asset
         run: |
