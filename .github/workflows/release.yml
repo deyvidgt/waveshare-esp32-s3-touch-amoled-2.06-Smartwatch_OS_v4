@@ -61,5 +61,7 @@ jobs:
           TAG_NAME="${GITHUB_REF_NAME}"
           gh release create "$TAG_NAME" \
             Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin \
+            data/fonts/roboto.ttf \
+            licenses/Roboto-OFL.txt \
             --title "Smartwatch OS ${TAG_NAME}" \
             --generate-notes

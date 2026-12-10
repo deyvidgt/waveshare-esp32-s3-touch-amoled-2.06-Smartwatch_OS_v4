@@ -25,8 +25,22 @@ The board package's default upload-size limit is too small for this firmware, so
 
 ## GitHub OTA releases
 
-Push a version tag such as `v4.1.6`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin` to the Release. The watch checks the latest Release from Settings.
+Push a version tag such as `v4.1.7`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
 
 If publishing under another GitHub owner or repository, update `GITHUB_OWNER` and `GITHUB_REPOSITORY` in the sketch.
 
-Optional TrueType fonts can be stored in LittleFS at `/fonts/roboto.ttf`.
+### Fontes TTF
+
+Em Configuracoes, toque no lado esquerdo/direito da linha **Fonte** para escolher. O firmware procura os arquivos abaixo no LittleFS:
+
+| Fonte | Caminho |
+| --- | --- |
+| Roboto | `/fonts/roboto.ttf` |
+| Segoe UI | `/fonts/segoeui.ttf` |
+| Comic Sans MS | `/fonts/comic_sans_ms.ttf` |
+| Arial | `/fonts/arial.ttf` |
+| Times New Roman | `/fonts/times_new_roman.ttf` |
+| Elephant | `/fonts/elephant.ttf` |
+| MiSans | `/fonts/misans.ttf` |
+
+Roboto esta incluido em `data/fonts/roboto.ttf` sob SIL Open Font License 1.1; veja `licenses/Roboto-OFL.txt`. A Release tambem disponibiliza o TTF e a licenca. Para usar Roboto, grave `data/` no LittleFS do relogio usando uma ferramenta de upload de filesystem para ESP32. Para usar as outras fontes, adicione os TTF licenciados correspondentes em `data/fonts/` e grave novamente o LittleFS. O firmware usa a fonte bitmap padrao se o arquivo selecionado estiver ausente ou invalido; o estado aparece abaixo da linha Fonte. Arial, Segoe UI, Comic Sans MS, Times New Roman e Elephant sao proprietarias; obtenha-as de uma instalacao licenciada e respeite os termos de uso. Verifique tambem a licenca de redistribuicao de MiSans antes de incluir o arquivo.

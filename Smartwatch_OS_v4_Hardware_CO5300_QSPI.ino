@@ -105,7 +105,7 @@ enum AppState {
 
 AppState currentScreen = STATE_MENU;
 
-static const char* FIRMWARE_VERSION = "4.1.5";
+static const char* FIRMWARE_VERSION = "4.1.6";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
@@ -165,6 +165,8 @@ void drawAod();
 void drawScreenTransition();
 void drawTypography(uint8_t size, uint16_t color, uint16_t background,
                     int x, int y, const char* text);
+bool loadSelectedFont();
+void selectFont(int direction);
 void checkForFirmwareUpdate();
 void installFirmwareUpdate();
 void handleTouchCST816T();
@@ -194,6 +196,23 @@ OpenFontRender trueTypeFont;
 bool trueTypeFontLoaded = false;
 uint8_t *trueTypeFontData = nullptr;
 size_t trueTypeFontSize = 0;
+struct FontOption {
+  const char* name;
+  const char* path;
+};
+const FontOption FONT_OPTIONS[] = {
+  {"Padrao GFX", nullptr},
+  {"Roboto", "/fonts/roboto.ttf"},
+  {"Segoe UI", "/fonts/segoeui.ttf"},
+  {"Comic Sans MS", "/fonts/comic_sans_ms.ttf"},
+  {"Arial", "/fonts/arial.ttf"},
+  {"Times New Roman", "/fonts/times_new_roman.ttf"},
+  {"Elephant", "/fonts/elephant.ttf"},
+  {"MiSans", "/fonts/misans.ttf"}
+};
+constexpr int FONT_OPTION_COUNT = sizeof(FONT_OPTIONS) / sizeof(FONT_OPTIONS[0]);
+int selectedFontIndex = 0;
+String fontStatus = "Fonte padrao";
 String remoteFirmwareVersion = "";
 String remoteFirmwareUrl = "";
 String updateStatusMessage = "Nao verificado";
@@ -212,6 +231,7 @@ void saveSettings() {
   preferences.putInt("brightness", screenBrightness);
   preferences.putInt("sound", soundLevel);
   preferences.putInt("timeout", screenTimeoutSeconds);
+  preferences.putInt("font", selectedFontIndex);
   preferences.putBool("power_save", powerSavingMode);
   preferences.putBool("aod", aodEnabled);
   preferences.putBool("bluetooth", bluetoothEnabled);
@@ -312,13 +332,29 @@ void installFirmwareUpdate() {
   needsRedraw = true;
 }
 
+void clearTrueTypeFont() {
+  if (trueTypeFontLoaded) {
+    trueTypeFont.unloadFont();
+  }
+  free(trueTypeFontData);
+  trueTypeFontData = nullptr;
+  trueTypeFontSize = 0;
+  trueTypeFontLoaded = false;
+}
+
 bool loadTrueTypeFontFromLittleFS(const char* path) {
+  clearTrueTypeFont();
   File fontFile = LittleFS.open(path, "r");
   if (!fontFile || fontFile.isDirectory()) {
     return false;
   }
 
   size_t fontSize = fontFile.size();
+  if (fontSize == 0) {
+    fontFile.close();
+    return false;
+  }
+
   uint8_t *fontData = (uint8_t *)ps_malloc(fontSize);
   if (!fontData) {
     fontFile.close();
@@ -346,6 +382,31 @@ bool loadTrueTypeFontFromLittleFS(const char* path) {
   return true;
 }
 
+bool loadSelectedFont() {
+  const FontOption& option = FONT_OPTIONS[selectedFontIndex];
+  if (option.path == nullptr) {
+    clearTrueTypeFont();
+    fontStatus = "Fonte padrao";
+    return true;
+  }
+
+  if (!loadTrueTypeFontFromLittleFS(option.path)) {
+    fontStatus = "Arquivo ausente/invalido";
+    Serial.printf("Fonte %s indisponivel em %s.\n", option.name, option.path);
+    return false;
+  }
+
+  fontStatus = "Fonte carregada";
+  return true;
+}
+
+void selectFont(int direction) {
+  selectedFontIndex = (selectedFontIndex + direction + FONT_OPTION_COUNT) % FONT_OPTION_COUNT;
+  preferences.putInt("font", selectedFontIndex);
+  loadSelectedFont();
+  needsRedraw = true;
+}
+
 void drawScreenTransition() {
   lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2, 286, TFT_CYAN);
   lcd.flush();
@@ -354,6 +415,12 @@ void drawScreenTransition() {
 
 void drawTypography(uint8_t size, uint16_t color, uint16_t background,
                     int x, int y, const char* text) {
+  if (trueTypeFontLoaded) {
+    trueTypeFont.setFontSize(static_cast<unsigned int>(size) * 8);
+    trueTypeFont.drawString(text, x, y, color, background);
+    return;
+  }
+
   lcd.setTextSize(size);
   lcd.setTextColor(color, background);
   lcd.setCursor(x, y);
@@ -558,6 +625,10 @@ void setup() {
   powerSavingMode = preferences.getBool("power_save", false);
   aodEnabled = preferences.getBool("aod", true);
   bluetoothEnabled = preferences.getBool("bluetooth", true);
+  selectedFontIndex = preferences.getInt("font", 0);
+  if (selectedFontIndex < 0 || selectedFontIndex >= FONT_OPTION_COUNT) {
+    selectedFontIndex = 0;
+  }
   displayPanel->setBrightness(screenBrightness);
 
   // Inicialização do display CO5300 por QSPI
@@ -571,13 +642,10 @@ void setup() {
   // Inicialização do Sistema de Arquivos Interno (LittleFS) para Galeria e Mídia
   if (!LittleFS.begin(true)) {
     Serial.println("Erro ao montar o LittleFS!");
+    fontStatus = "LittleFS indisponivel";
   } else {
     Serial.println("LittleFS montado com sucesso!");
-    if (loadTrueTypeFontFromLittleFS("/fonts/roboto.ttf")) {
-      Serial.println("Fonte TTF carregada.");
-    } else {
-      Serial.println("Fonte TTF nao encontrada em /fonts/roboto.ttf.");
-    }
+    loadSelectedFont();
   }
 
   // Inicialização do barramento I2C para Sensores (IMU / Acelerômetro / Toque CST816T)
@@ -966,21 +1034,30 @@ void drawStatusBar() {
     lcd.println("Configuracoes");
 
     lcd.setTextSize(1);
-    lcd.setCursor(40, 100);
+    lcd.setCursor(40, 90);
     lcd.print("Brilho: ");
     lcd.print(screenBrightness);
     lcd.println(" / 255");
-    lcd.setCursor(40, 140);
+    lcd.setCursor(40, 125);
     lcd.print("Som (I2S): ");
     lcd.print(soundLevel);
     lcd.println("%");
-    lcd.setCursor(40, 180);
+    lcd.setCursor(40, 160);
     lcd.print("Modo Economia: ");
     lcd.println(powerSavingMode ? "ATIVADO" : "DESLIGADO");
-    lcd.setCursor(40, 220);
+    lcd.setCursor(40, 195);
     lcd.print("Timeout Tela: ");
     lcd.print(screenTimeoutSeconds);
     lcd.println(" seg");
+
+    String fontLabel = "Fonte: ";
+    fontLabel += FONT_OPTIONS[selectedFontIndex].name;
+    fontLabel += "  < / >";
+    drawTypography(1, TFT_CYAN, TFT_BLACK, 40, 225, fontLabel.c_str());
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(40, 242);
+    lcd.print(fontStatus);
 
     lcd.drawRoundRect(40, 265, 330, 115, 18, 0x2104);
     lcd.fillRoundRect(42, 267, 326, 111, 16, 0x1082);
@@ -1729,6 +1806,13 @@ void drawStatusBar() {
 
           saveSettings();
           needsRedraw = true;
+          return;
+        }
+
+        if (currentScreen == STATE_SETTINGS &&
+            touchX >= 40 && touchX <= 370 &&
+            touchY >= 215 && touchY <= 260) {
+          selectFont(touchX < LCD_WIDTH / 2 ? -1 : 1);
           return;
         }
 
