@@ -23,7 +23,7 @@ jobs:
       - name: Install ESP32 core
         run: |
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@4.0.0
 
       - name: Install firmware libraries
         run: |
