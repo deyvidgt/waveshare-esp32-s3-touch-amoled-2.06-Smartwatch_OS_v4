@@ -31,15 +31,19 @@ jobs:
 
       - name: Compile firmware
         run: |
+          SKETCH_DIR="build/Smartwatch_OS_v4_Hardware_CO5300_QSPI"
+          mkdir -p "$SKETCH_DIR"
+          cp Smartwatch_OS_v4_Hardware_CO5300_QSPI.ino "$SKETCH_DIR/"
           arduino-cli compile \
             --fqbn "esp32:esp32:waveshare_esp32_s3_touch_amoled_206:PartitionScheme=default_32MB,PSRAM=enabled,FlashMode=qio" \
             --build-property upload.maximum_size=13107200 \
             --export-binaries \
-            Smartwatch_OS_v4_Hardware_CO5300_QSPI.ino
+            "$SKETCH_DIR"
 
       - name: Rename firmware asset
         run: |
-          find . -name "*.ino.bin" -exec cp {} Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin \;
+          cp build/Smartwatch_OS_v4_Hardware_CO5300_QSPI/Smartwatch_OS_v4_Hardware_CO5300_QSPI.ino.bin \
+            Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
           test -f Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin
 
       - name: Create GitHub Release
