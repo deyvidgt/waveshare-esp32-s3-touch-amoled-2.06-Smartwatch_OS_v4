@@ -18,7 +18,7 @@
 #include <esp_random.h>
 #include <esp_system.h>
 #include <esp_chip_info.h>
-#include <mbedtls/sha256.h>
+#include <SHA2Builder.h>
 #include <SensorQMI8658.hpp>
 #include <OpenFontRender.h>
 #include <HTTPClient.h>
@@ -5976,11 +5976,9 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       size_t contentLength = static_cast<size_t>(fontHttp.getSize());
       size_t fontWritten = 0;
       bool fontCopied = true;
-      uint8_t actualDigest[32] = {};
-      mbedtls_sha256_context shaContext;
-      mbedtls_sha256_init(&shaContext);
-      bool hashReady = mbedtls_sha256_starts(&shaContext, 0) == 0;
-      while (hashReady && fontWritten < contentLength) {
+      SHA256Builder sha256;
+      sha256.begin();
+      while (fontWritten < contentLength) {
         size_t chunkSize = min(sizeof(fontBuffer), contentLength - fontWritten);
         size_t bytesRead = fontStream->readBytes(fontBuffer, chunkSize);
         if (bytesRead == 0) {
@@ -5988,27 +5986,21 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
           break;
         }
         fontWritten += bytesRead;
-        if (mbedtls_sha256_update(&shaContext, fontBuffer, bytesRead) != 0 ||
-            fontDestination.write(fontBuffer, bytesRead) != bytesRead) {
+        sha256.add(fontBuffer, bytesRead);
+        if (fontDestination.write(fontBuffer, bytesRead) != bytesRead) {
           fontCopied = false;
           break;
         }
         reportAppDownloadProgress("Baixando fonte", fontWritten,
                                   contentLength);
       }
-      if (hashReady && fontWritten == contentLength &&
-          mbedtls_sha256_finish(&shaContext, actualDigest) != 0) {
-        fontCopied = false;
-      }
-      mbedtls_sha256_free(&shaContext);
       fontDestination.close();
       fontHttp.end();
-      char actualDigestHex[65] = {};
-      for (size_t i = 0; i < sizeof(actualDigest); ++i) {
-        snprintf(actualDigestHex + i * 2, 3, "%02x", actualDigest[i]);
-      }
-      if (!fontCopied || !hashReady || fontWritten != contentLength ||
-          String(actualDigestHex) != expectedDigest) {
+      sha256.calculate();
+      String actualDigestHex = sha256.toString();
+      actualDigestHex.toLowerCase();
+      if (!fontCopied || fontWritten != contentLength ||
+          actualDigestHex != expectedDigest) {
         LittleFS.remove(fontTemporary);
         appStoreStatus = fontWritten == contentLength
           ? "Hash da fonte invalido" : "Download incompleto";
