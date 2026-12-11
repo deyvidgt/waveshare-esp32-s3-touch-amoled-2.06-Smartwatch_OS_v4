@@ -26,7 +26,7 @@ The board package's default upload-size limit is too small for this firmware, so
 
 ## GitHub OTA releases
 
-Push a version tag such as `v4.1.16`. GitHub Actions builds the firmware and Android Companion APK and attaches them with `littlefs.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
+Push a version tag such as `v4.1.17`. GitHub Actions builds the firmware and Android Companion APK and attaches them with `littlefs.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
 
 If publishing under another GitHub owner or repository, update `GITHUB_OWNER` and `GITHUB_REPOSITORY` in the sketch.
 
@@ -78,6 +78,8 @@ O app **Notas** permite criar e editar ate oito notas de texto (120 caracteres c
 ## Jogos
 
 A quinta pagina do menu inclui **Snake**, **2048** e **Tamagochi**. Snake usa as setas na tela; 2048 usa os botoes direcionais. Ambos permitem reiniciar e guardam o recorde. No Tamagochi, os botoes alimentam, brincam, colocam para dormir ou limpam o bichinho; os quatro indicadores e o estado atual ficam salvos. As necessidades diminuem gradualmente enquanto o firmware esta ligado.
+
+A oitava pagina adiciona **Dados D6/D12/D20**, **Breakout** e **Gerador de Senhas**. Breakout tem raquete controlada por toque, pausa, reinicio, pontuacao e vidas. O gerador permite senhas de 6 a 32 caracteres e selecionar maiusculas, minusculas, numeros e simbolos; usa o gerador criptografico do ESP32 e nao salva a senha gerada.
 
 ## Controle e sincronizacao com Android
 

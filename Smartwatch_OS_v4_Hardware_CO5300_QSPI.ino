@@ -14,6 +14,7 @@
 #include <hid/HIDTypes.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <esp_random.h>
 #include <SensorQMI8658.hpp>
 #include <OpenFontRender.h>
 #include <HTTPClient.h>
@@ -156,6 +157,9 @@ enum AppState {
   STATE_SNAKE,
   STATE_GAME_2048,
   STATE_TAMAGOTCHI,
+  STATE_DICE,
+  STATE_BREAKOUT,
+  STATE_PASSWORD_GENERATOR,
   STATE_APP_STORE,
   STATE_INSTALLED_APPS,
   STATE_INSTALLED_PACKAGE,
@@ -167,7 +171,7 @@ enum AppState {
 AppState currentScreen = STATE_MENU;
 AppState nameEditReturnScreen = STATE_WELCOME;
 
-static const char* FIRMWARE_VERSION = "4.1.16";
+static const char* FIRMWARE_VERSION = "4.1.17";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
@@ -243,6 +247,9 @@ void drawI2CScanner();
 void drawSnakeGame();
 void draw2048Game();
 void drawTamagotchi();
+void drawDiceGame();
+void drawBreakout();
+void drawPasswordGenerator();
 void drawAppStore();
 void drawInstalledApps();
 void drawInstalledPackage();
@@ -280,9 +287,16 @@ void spawn2048Tile();
 void loadTamagotchi();
 void saveTamagotchi();
 void updateTamagotchi(unsigned long now);
+void resetBreakout();
+void updateBreakout();
+void generatePassword();
+uint32_t secureRandomBelow(uint32_t upperBound);
 void handleSnakeTouch(uint16_t touchX, uint16_t touchY);
 void handle2048Touch(uint16_t touchX, uint16_t touchY);
 void handleTamagotchiTouch(uint16_t touchX, uint16_t touchY);
+void handleDiceTouch(uint16_t touchX, uint16_t touchY);
+void handleBreakoutTouch(uint16_t touchX, uint16_t touchY);
+void handlePasswordTouch(uint16_t touchX, uint16_t touchY);
 void handleNotesListTouch(uint16_t touchX, uint16_t touchY);
 void handleNotesEditorTouch(uint16_t touchX, uint16_t touchY);
 bool initializeAirMouseSensor();
@@ -353,6 +367,30 @@ uint16_t game2048Board[4][4] = {};
 int game2048Score = 0;
 int game2048BestScore = 0;
 bool game2048Over = false;
+int diceFaces = 6;
+int diceResult = 1;
+bool diceRolled = false;
+static constexpr int BREAKOUT_ROWS = 4;
+static constexpr int BREAKOUT_COLUMNS = 7;
+bool breakoutBricks[BREAKOUT_ROWS][BREAKOUT_COLUMNS] = {};
+int breakoutScore = 0;
+int breakoutLives = 3;
+float breakoutBallX = 205.0f;
+float breakoutBallY = 350.0f;
+float breakoutVelocityX = 2.4f;
+float breakoutVelocityY = -3.2f;
+int breakoutPaddleX = 165;
+bool breakoutRunning = false;
+bool breakoutGameOver = false;
+bool breakoutWon = false;
+unsigned long lastBreakoutUpdate = 0;
+int passwordLength = 16;
+bool passwordIncludeUpper = true;
+bool passwordIncludeLower = true;
+bool passwordIncludeDigits = true;
+bool passwordIncludeSymbols = false;
+String generatedPassword;
+String passwordStatus = "";
 int petHunger = 75;
 int petHappiness = 75;
 int petEnergy = 80;
@@ -971,6 +1009,9 @@ void renderCurrentScreen() {
     case STATE_BLE_NOTIFICATIONS: drawBleNotifications(); break;
     case STATE_PHONE_CALENDAR: drawPhoneCalendar(); break;
     case STATE_PHONE_NOTIFICATIONS: drawPhoneNotifications(); break;
+    case STATE_DICE: drawDiceGame(); break;
+    case STATE_BREAKOUT: drawBreakout(); break;
+    case STATE_PASSWORD_GENERATOR: drawPasswordGenerator(); break;
     case STATE_UNIT_CONVERTER: drawUnitConverter(); break;
     case STATE_VOICE_NOTES: drawVoiceNotes(); break;
     case STATE_NOTE_EDITOR: drawNotesEditor(); break;
@@ -1126,6 +1167,10 @@ void loop() {
   if (!screenIsOff && currentScreen == STATE_SNAKE &&
       !snakeGameOver && now - lastSnakeMove >= 280UL) {
     updateSnakeGame();
+  }
+  if (!screenIsOff && currentScreen == STATE_BREAKOUT &&
+      breakoutRunning && now - lastBreakoutUpdate >= 32UL) {
+    updateBreakout();
   }
 
   // Atualização periódica leve apenas para telas dinâmicas (sem delay)
@@ -1663,6 +1708,23 @@ void drawStatusBar() {
         lcd.drawFastHLine(x - 7, y, 10, color);
         lcd.drawFastHLine(x - 7, y + 4, 6, color);
         break;
+      case 42:
+        lcd.drawCircle(x, y, 11, color);
+        lcd.fillCircle(x - 4, y - 4, 2, color);
+        lcd.fillCircle(x + 4, y + 4, 2, color);
+        break;
+      case 43:
+        lcd.drawRoundRect(x - 12, y - 10, 24, 20, 4, color);
+        lcd.drawFastHLine(x - 9, y - 4, 18, color);
+        lcd.drawFastHLine(x - 9, y, 18, color);
+        lcd.fillCircle(x, y + 6, 2, color);
+        break;
+      case 44:
+        lcd.drawRoundRect(x - 10, y - 12, 20, 24, 4, color);
+        lcd.drawFastHLine(x - 6, y - 5, 12, color);
+        lcd.drawFastHLine(x - 6, y, 12, color);
+        lcd.drawFastHLine(x - 6, y + 5, 8, color);
+        break;
       default:
         lcd.drawCircle(x, y, 10, color);
         lcd.drawFastHLine(x - 5, y, 10, color);
@@ -1702,11 +1764,15 @@ void drawStatusBar() {
     } else if (page == 5) {
       lcd.drawRoundRect(x - 5, y - 8, 10, 16, 5, color);
       lcd.drawFastVLine(x, y - 7, 6, color);
-    } else {
+    } else if (page == 6) {
       lcd.drawRoundRect(x - 6, y - 6, 12, 12, 3, color);
       lcd.drawFastHLine(x - 4, y - 2, 8, color);
       lcd.drawFastVLine(x - 2, y + 1, 3, color);
       lcd.drawFastVLine(x + 2, y + 1, 3, color);
+    } else {
+      lcd.drawRoundRect(x - 6, y - 6, 12, 12, 3, color);
+      lcd.fillCircle(x - 2, y - 2, 1, color);
+      lcd.fillCircle(x + 2, y + 2, 1, color);
     }
   }
 
@@ -1724,9 +1790,10 @@ void drawStatusBar() {
                    menuPage == 2 ? "Sensores e Audio" :
                    menuPage == 3 ? "Loja de Aplicativos" :
                    menuPage == 4 ? "Jogos" :
-                   menuPage == 5 ? "Air Mouse" : "Celular");
+                   menuPage == 5 ? "Air Mouse" :
+                   menuPage == 6 ? "Celular" : "Extras");
 
-    static const char* const labels[42] = {
+    static const char* const labels[45] = {
       "Midia", "Galeria", "Clima",
       "Saude", "Passos", "Alarme",
       "Timer", "Ajustes", "Sobre",
@@ -1740,9 +1807,10 @@ void drawStatusBar() {
       "Notas", "Unidades", "SOS",
       "Midia BLE", "EMF", "GPS",
       "Snake", "2048", "Tamagochi", "Air Mouse",
-      "Agenda", "Notificacoes"
+      "Agenda", "Notificacoes",
+      "Dado", "Breakout", "Senhas"
     };
-    static const uint16_t colors[42] = {
+    static const uint16_t colors[45] = {
       0x015F, 0x211F, 0x04E0,
       0xF8A4, 0x7F1F, 0xFD20,
       0x051F, 0x7BEF, 0xA155,
@@ -1756,16 +1824,20 @@ void drawStatusBar() {
       0xF81F, 0xFD20, 0xF800,
       0x015F, 0x7BEF, 0x04E0,
       0x07E0, 0xFDA0, 0xF81F, 0x07FF,
-      0x051F, 0x07FF
+      0x051F, 0x07FF,
+      0xFDA0, 0xF800, 0x07E0
     };
 
     int itemCount = menuPage == 4 ? 3 :
                     menuPage == 5 ? 1 :
-                    menuPage == 6 ? 2 : 9;
+                    menuPage == 6 ? 2 :
+                    menuPage == 7 ? 3 : 9;
     for (int i = 0; i < itemCount; i++) {
       int item = menuPage == 5 ? 39 :
-                 menuPage == 6 ? 40 + i : menuPage * 9 + i;
-      int col = menuPage == 5 ? 1 : menuPage == 6 ? i : i % 3;
+                 menuPage == 6 ? 40 + i :
+                 menuPage == 7 ? 42 + i : menuPage * 9 + i;
+      int col = menuPage == 5 ? 1 :
+                menuPage == 6 ? i : menuPage == 7 ? i : i % 3;
       int row = menuPage >= 4 ? 1 : i / 3;
       int x = 20 + col * 128;
       int y = 100 + row * 112;
@@ -1790,8 +1862,8 @@ void drawStatusBar() {
       lcd.print(labels[item]);
     }
 
-    lcd.drawRoundRect(125, 451, 210, 32, 16, 0x2104);
-    for (int page = 0; page < 7; ++page) {
+    lcd.drawRoundRect(125, 451, 240, 32, 16, 0x2104);
+    for (int page = 0; page < 8; ++page) {
       int tabX = 130 + page * 29;
       bool active = menuPage == page;
       if (active) {
@@ -2697,6 +2769,325 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.print("Toque abaixo para voltar");
   }
 
+  uint32_t secureRandomBelow(uint32_t upperBound) {
+    if (upperBound == 0) return 0;
+    uint32_t threshold = (0U - upperBound) % upperBound;
+    uint32_t value;
+    do {
+      value = esp_random();
+    } while (value < threshold);
+    return value % upperBound;
+  }
+
+  void drawDiceGame() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(148, 25);
+    lcd.print("DADOS");
+
+    static const int faces[] = {6, 12, 20};
+    for (int i = 0; i < 3; ++i) {
+      int x = 25 + i * 120;
+      uint16_t color = diceFaces == faces[i] ? appearanceAccentColor() : 0x2104;
+      lcd.fillRoundRect(x, 88, 110, 48, 10, color);
+      lcd.drawRoundRect(x, 88, 110, 48, 10, TFT_WHITE);
+      lcd.setTextColor(TFT_WHITE, color);
+      lcd.setTextSize(2);
+      lcd.setCursor(x + 33, 103);
+      lcd.print("D");
+      lcd.print(faces[i]);
+    }
+
+    lcd.fillRoundRect(108, 166, 194, 194, 24, 0x2104);
+    lcd.drawRoundRect(108, 166, 194, 194, 24, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x2104);
+    lcd.setTextSize(6);
+    String resultText = diceRolled ? String(diceResult) : "?";
+    lcd.setCursor(205 - static_cast<int>(resultText.length()) * 18, 230);
+    lcd.print(resultText);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(183, 368);
+    lcd.print("D");
+    lcd.print(diceFaces);
+
+    lcd.fillRoundRect(122, 401, 166, 48, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, appearanceAccentColor());
+    lcd.setCursor(161, 416);
+    lcd.print("ROLAR");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(134, 471);
+    lcd.print("Toque abaixo para voltar");
+  }
+
+  void resetBreakout() {
+    for (int row = 0; row < BREAKOUT_ROWS; ++row) {
+      for (int column = 0; column < BREAKOUT_COLUMNS; ++column) {
+        breakoutBricks[row][column] = true;
+      }
+    }
+    breakoutScore = 0;
+    breakoutLives = 3;
+    breakoutBallX = 205.0f;
+    breakoutBallY = 337.0f;
+    breakoutVelocityX = 2.4f;
+    breakoutVelocityY = -3.2f;
+    breakoutPaddleX = 165;
+    breakoutRunning = true;
+    breakoutGameOver = false;
+    breakoutWon = false;
+    lastBreakoutUpdate = millis();
+    needsRedraw = true;
+  }
+
+  void updateBreakout() {
+    lastBreakoutUpdate = millis();
+    breakoutBallX += breakoutVelocityX;
+    breakoutBallY += breakoutVelocityY;
+
+    if (breakoutBallX < 27.0f || breakoutBallX > 383.0f) {
+      breakoutVelocityX = -breakoutVelocityX;
+      breakoutBallX = constrain(breakoutBallX, 27.0f, 383.0f);
+    }
+    if (breakoutBallY < 91.0f) {
+      breakoutVelocityY = fabsf(breakoutVelocityY);
+    }
+
+    bool brickHit = false;
+    for (int row = 0; row < BREAKOUT_ROWS && !brickHit; ++row) {
+      for (int column = 0; column < BREAKOUT_COLUMNS; ++column) {
+        if (!breakoutBricks[row][column]) continue;
+        int brickX = 30 + column * 50;
+        int brickY = 105 + row * 26;
+        if (breakoutBallX + 5.0f >= brickX &&
+            breakoutBallX - 5.0f <= brickX + 42 &&
+            breakoutBallY + 5.0f >= brickY &&
+            breakoutBallY - 5.0f <= brickY + 17) {
+          breakoutBricks[row][column] = false;
+          breakoutScore += 10;
+          breakoutVelocityY = -breakoutVelocityY;
+          brickHit = true;
+          break;
+        }
+      }
+    }
+
+    const int paddleY = 365;
+    if (breakoutVelocityY > 0.0f &&
+        breakoutBallY + 5.0f >= paddleY &&
+        breakoutBallY - 5.0f <= paddleY + 10 &&
+        breakoutBallX >= breakoutPaddleX - 5 &&
+        breakoutBallX <= breakoutPaddleX + 85) {
+      breakoutVelocityY = -fabsf(breakoutVelocityY);
+      float impact = (breakoutBallX - (breakoutPaddleX + 40.0f)) / 40.0f;
+      breakoutVelocityX = impact * 3.4f;
+      if (fabsf(breakoutVelocityX) < 0.8f) {
+        breakoutVelocityX = breakoutVelocityX < 0 ? -0.8f : 0.8f;
+      }
+    }
+
+    if (breakoutBallY > 414.0f) {
+      --breakoutLives;
+      if (breakoutLives <= 0) {
+        breakoutGameOver = true;
+        breakoutRunning = false;
+      } else {
+        breakoutBallX = breakoutPaddleX + 40.0f;
+        breakoutBallY = 337.0f;
+        breakoutVelocityX = 2.4f;
+        breakoutVelocityY = -3.2f;
+      }
+    }
+
+    bool anyBricks = false;
+    for (int row = 0; row < BREAKOUT_ROWS && !anyBricks; ++row) {
+      for (int column = 0; column < BREAKOUT_COLUMNS; ++column) {
+        if (breakoutBricks[row][column]) {
+          anyBricks = true;
+          break;
+        }
+      }
+    }
+    if (!anyBricks) {
+      breakoutWon = true;
+      breakoutRunning = false;
+    }
+    needsRedraw = true;
+  }
+
+  void drawBreakout() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(139, 23);
+    lcd.print("BREAKOUT");
+    lcd.fillRoundRect(300, 20, 92, 35, 8, 0x2104);
+    lcd.setTextColor(TFT_WHITE, 0x2104);
+    lcd.setTextSize(1);
+    lcd.setCursor(314, 33);
+    lcd.print("REINICIAR");
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(30, 70);
+    lcd.print("Pontos: ");
+    lcd.print(breakoutScore);
+    lcd.setCursor(315, 70);
+    lcd.print("Vidas: ");
+    lcd.print(breakoutLives);
+
+    for (int row = 0; row < BREAKOUT_ROWS; ++row) {
+      uint16_t colors[] = {TFT_RED, TFT_ORANGE, TFT_YELLOW, TFT_GREEN};
+      for (int column = 0; column < BREAKOUT_COLUMNS; ++column) {
+        if (!breakoutBricks[row][column]) continue;
+        int x = 30 + column * 50;
+        int y = 105 + row * 26;
+        lcd.fillRoundRect(x, y, 42, 17, 4, colors[row]);
+      }
+    }
+
+    lcd.drawFastHLine(24, 356, 362, 0x39E7);
+    lcd.fillRoundRect(breakoutPaddleX, 365, 80, 10, 5, appearanceAccentColor());
+    lcd.fillCircle(static_cast<int>(breakoutBallX),
+                   static_cast<int>(breakoutBallY), 5, TFT_WHITE);
+
+    const char* centerLabel = breakoutGameOver ? "FIM" :
+                              breakoutWon ? "VENCEU" :
+                              breakoutRunning ? "PAUSAR" : "INICIAR";
+    lcd.fillRoundRect(22, 407, 110, 42, 9, 0x2104);
+    lcd.fillRoundRect(150, 407, 110, 42, 9, appearanceAccentColor());
+    lcd.fillRoundRect(278, 407, 110, 42, 9, 0x2104);
+    lcd.setTextColor(TFT_WHITE, 0x2104);
+    lcd.setCursor(67, 423);
+    lcd.print("<");
+    lcd.setCursor(323, 423);
+    lcd.print(">");
+    lcd.setTextColor(TFT_WHITE, appearanceAccentColor());
+    lcd.setCursor(205 - static_cast<int>(strlen(centerLabel)) * 3, 423);
+    lcd.print(centerLabel);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(105, 472);
+    lcd.print("Toque nas laterais para mover");
+
+    if (breakoutGameOver || breakoutWon) {
+      lcd.fillRoundRect(90, 235, 230, 54, 12, 0x0000);
+      lcd.drawRoundRect(90, 235, 230, 54, 12, appearanceAccentColor());
+      lcd.setTextColor(breakoutWon ? TFT_GREEN : TFT_RED, TFT_BLACK);
+      lcd.setTextSize(2);
+      lcd.setCursor(breakoutWon ? 142 : 137, 253);
+      lcd.print(breakoutWon ? "VOCE VENCEU" : "FIM DE JOGO");
+    }
+  }
+
+  void generatePassword() {
+    String characterSets[4];
+    int setCount = 0;
+    String allCharacters;
+    if (passwordIncludeUpper) {
+      characterSets[setCount++] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    }
+    if (passwordIncludeLower) {
+      characterSets[setCount++] = "abcdefghijklmnopqrstuvwxyz";
+    }
+    if (passwordIncludeDigits) {
+      characterSets[setCount++] = "0123456789";
+    }
+    if (passwordIncludeSymbols) {
+      characterSets[setCount++] = "!@#$%^&*()-_=+[]{}?";
+    }
+    for (int i = 0; i < setCount; ++i) allCharacters += characterSets[i];
+    if (allCharacters.isEmpty()) {
+      generatedPassword = "";
+      passwordStatus = "Selecione ao menos um grupo";
+      return;
+    }
+
+    generatedPassword = "";
+    generatedPassword.reserve(passwordLength);
+    for (int i = 0; i < setCount; ++i) {
+      generatedPassword += characterSets[i][secureRandomBelow(characterSets[i].length())];
+    }
+    while (generatedPassword.length() < passwordLength) {
+      generatedPassword += allCharacters[secureRandomBelow(allCharacters.length())];
+    }
+    for (int i = generatedPassword.length() - 1; i > 0; --i) {
+      int swapIndex = secureRandomBelow(i + 1);
+      char current = generatedPassword[i];
+      generatedPassword.setCharAt(i, generatedPassword[swapIndex]);
+      generatedPassword.setCharAt(swapIndex, current);
+    }
+    passwordStatus = "Gerada neste relogio";
+  }
+
+  void drawPasswordGenerator() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(80, 24);
+    lcd.print("GERADOR DE SENHAS");
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(35, 88);
+    lcd.print("Comprimento");
+    lcd.fillRoundRect(245, 70, 50, 42, 8, 0x2104);
+    lcd.fillRoundRect(315, 70, 50, 42, 8, 0x2104);
+    lcd.setTextSize(2);
+    lcd.setCursor(263, 83);
+    lcd.print("-");
+    lcd.setCursor(334, 83);
+    lcd.print("+");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(185, 83);
+    lcd.print(passwordLength);
+
+    const char* labels[] = {"Maiusculas", "Minusculas", "Numeros", "Simbolos"};
+    bool enabled[] = {passwordIncludeUpper, passwordIncludeLower,
+                      passwordIncludeDigits, passwordIncludeSymbols};
+    for (int i = 0; i < 4; ++i) {
+      int x = 24 + (i % 2) * 184;
+      int y = 132 + (i / 2) * 56;
+      uint16_t color = enabled[i] ? appearanceAccentColor() : 0x2104;
+      lcd.fillRoundRect(x, y, 170, 44, 9, color);
+      lcd.drawRoundRect(x, y, 170, 44, 9, TFT_WHITE);
+      lcd.setTextColor(TFT_WHITE, color);
+      lcd.setTextSize(1);
+      lcd.setCursor(x + 20, y + 17);
+      lcd.print(enabled[i] ? "[x] " : "[ ] ");
+      lcd.print(labels[i]);
+    }
+
+    lcd.fillRoundRect(95, 260, 220, 52, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(155, 277);
+    lcd.print("GERAR");
+
+    lcd.fillRoundRect(23, 331, 364, 90, 12, 0x1082);
+    lcd.drawRoundRect(23, 331, 364, 90, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(2);
+    if (generatedPassword.isEmpty()) {
+      lcd.setCursor(117, 366);
+      lcd.print("Sua senha aparece aqui");
+    } else {
+      int textWidth = static_cast<int>(generatedPassword.length()) * 12;
+      lcd.setTextSize(2);
+      lcd.setCursor(max(28, (410 - textWidth) / 2), 368);
+      lcd.print(generatedPassword);
+    }
+    lcd.setTextColor(passwordStatus.startsWith("Selecione") ? TFT_RED : TFT_LIGHTGREY,
+                     TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(205 - static_cast<int>(passwordStatus.length()) * 3, 438);
+    lcd.print(passwordStatus);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(134, 472);
+    lcd.print("Toque abaixo para voltar");
+  }
+
   void handleSnakeTouch(uint16_t touchX, uint16_t touchY) {
     if (touchY > 450) {
       setScreen(STATE_MENU);
@@ -2760,6 +3151,84 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       return;
     }
     saveTamagotchi();
+    needsRedraw = true;
+  }
+
+  void handleDiceTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+      return;
+    }
+    if (touchY >= 88 && touchY <= 136) {
+      diceFaces = touchX < 145 ? 6 : touchX < 265 ? 12 : 20;
+      diceRolled = true;
+      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+    } else if (touchY >= 166 && touchY <= 360) {
+      diceRolled = true;
+      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+    } else if (touchY >= 401 && touchY <= 449) {
+      diceRolled = true;
+      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+    } else {
+      return;
+    }
+    needsRedraw = true;
+  }
+
+  void handleBreakoutTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+      return;
+    }
+    if (touchY >= 20 && touchY <= 58 &&
+        touchX >= 300 && touchX <= 395) {
+      resetBreakout();
+    } else if (touchY >= 407 && touchY <= 449) {
+      if (touchX < 140) {
+        breakoutPaddleX = max(25, breakoutPaddleX - 32);
+      } else if (touchX > 270) {
+        breakoutPaddleX = min(305, breakoutPaddleX + 32);
+      } else if (breakoutGameOver || breakoutWon) {
+        resetBreakout();
+      } else {
+        breakoutRunning = !breakoutRunning;
+        lastBreakoutUpdate = millis();
+      }
+    } else if (touchY >= 280 && touchY < 400) {
+      breakoutPaddleX = constrain(static_cast<int>(touchX) - 40, 25, 305);
+      if (breakoutGameOver || breakoutWon) resetBreakout();
+    } else {
+      return;
+    }
+    needsRedraw = true;
+  }
+
+  void handlePasswordTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      generatedPassword = "";
+      passwordStatus = "";
+      setScreen(STATE_MENU);
+      return;
+    }
+    if (touchY >= 70 && touchY <= 112) {
+      if (touchX >= 245 && touchX <= 295) {
+        passwordLength = max(6, passwordLength - 1);
+      } else if (touchX >= 315 && touchX <= 365) {
+        passwordLength = min(32, passwordLength + 1);
+      } else {
+        return;
+      }
+    } else if (touchY >= 132 && touchY <= 176) {
+      if (touchX < 205) passwordIncludeUpper = !passwordIncludeUpper;
+      else passwordIncludeDigits = !passwordIncludeDigits;
+    } else if (touchY >= 188 && touchY <= 232) {
+      if (touchX < 205) passwordIncludeLower = !passwordIncludeLower;
+      else passwordIncludeSymbols = !passwordIncludeSymbols;
+    } else if (touchY >= 260 && touchY <= 312) {
+      generatePassword();
+    } else {
+      return;
+    }
     needsRedraw = true;
   }
 
@@ -5519,6 +5988,18 @@ void drawNotesEditor() {
           handleTamagotchiTouch(touchX, touchY);
           return;
         }
+        if (currentScreen == STATE_DICE) {
+          handleDiceTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_BREAKOUT) {
+          handleBreakoutTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_PASSWORD_GENERATOR) {
+          handlePasswordTouch(touchX, touchY);
+          return;
+        }
         if (currentScreen == STATE_VOICE_NOTES) {
           handleNotesListTouch(touchX, touchY);
           return;
@@ -6007,7 +6488,7 @@ void drawNotesEditor() {
         // Grade principal 3x3, com duas paginas de aplicativos
         if (currentScreen == STATE_MENU) {
           if (gesture == 0x02) {
-            menuPage = menuPage < 6 ? menuPage + 1 : 0;
+            menuPage = menuPage < 7 ? menuPage + 1 : 0;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
@@ -6022,17 +6503,17 @@ void drawNotesEditor() {
             needsRedraw = true;
             return;
           }
-          if (touchY >= 451 && touchY <= 490 && touchX > 300) {
-            menuPage = menuPage < 6 ? menuPage + 1 : 6;
+          if (touchY >= 451 && touchY <= 490 && touchX > 370) {
+            menuPage = menuPage < 7 ? menuPage + 1 : 7;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
             return;
           }
           if (touchY >= 451 && touchY <= 490 &&
-              touchX >= 130 && touchX <= 331) {
+              touchX >= 130 && touchX <= 360) {
             int targetPage = (touchX - 130) / 29;
-            if (targetPage >= 0 && targetPage < 7 &&
+            if (targetPage >= 0 && targetPage < 8 &&
                 targetPage != menuPage) {
               menuPageAnimationDirection =
                 targetPage > menuPage ? -1 : 1;
@@ -6123,6 +6604,14 @@ void drawNotesEditor() {
               setScreen(STATE_PHONE_CALENDAR);
             } else if (menuPage == 6 && tile == 1) {
               setScreen(STATE_PHONE_NOTIFICATIONS);
+            } else if (menuPage == 7 && tile == 0) {
+              setScreen(STATE_DICE);
+            } else if (menuPage == 7 && tile == 1) {
+              resetBreakout();
+              setScreen(STATE_BREAKOUT);
+            } else if (menuPage == 7 && tile == 2) {
+              generatedPassword = "";
+              setScreen(STATE_PASSWORD_GENERATOR);
             }
           }
           needsRedraw = true;
