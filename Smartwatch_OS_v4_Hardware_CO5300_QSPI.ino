@@ -5704,6 +5704,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     JsonArray packageFiles = index["packages"].as<JsonArray>();
     size_t downloaded = 0;
     size_t processed = 0;
+    size_t failures = 0;
     for (JsonVariant packageValue : packageFiles) {
       if (processed >= APP_PACKAGE_LIMIT) {
         break;
@@ -5740,6 +5741,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
           manifestHttp.getSize() <= 0 ||
           manifestHttp.getSize() > 2048) {
         manifestHttp.end();
+        ++failures;
         continue;
       }
 
@@ -5749,6 +5751,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       if (!destination) {
         manifestHttp.end();
         appStoreStatus = "Sem espaco para catalogo";
+        ++failures;
         continue;
       }
       WiFiClient* stream = manifestHttp.getStreamPtr();
@@ -5773,6 +5776,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       manifestHttp.end();
       if (!copied || written != contentLength) {
         LittleFS.remove(temporaryPath);
+        ++failures;
         continue;
       }
 
@@ -5786,6 +5790,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       String appId = manifest["id"] | "";
       if (!manifestValid || !validateAppManifest(manifest, appId)) {
         LittleFS.remove(temporaryPath);
+        ++failures;
         continue;
       }
 
@@ -5794,12 +5799,17 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         ++downloaded;
       } else {
         appStoreStatus = "Falha ao salvar catalogo";
+        ++failures;
       }
     }
 
-    appStoreStatus = downloaded > 0
-      ? "Catalogo atualizado"
-      : "Catalogo remoto sem alteracoes";
+    if (failures > 0) {
+      appStoreStatus = "Falha em " + String(failures) + " pacote(s)";
+    } else {
+      appStoreStatus = downloaded > 0
+        ? "Catalogo atualizado"
+        : "Catalogo sem alteracoes";
+    }
     finishAppDownload();
   }
 
@@ -6002,16 +6012,40 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         LittleFS.remove(fontTemporary);
         appStoreStatus = fontWritten == contentLength
           ? "Hash da fonte invalido" : "Download incompleto";
+        finishAppDownload();
         needsRedraw = true;
         return;
       }
+
+      File downloadedFont = LittleFS.open(fontTemporary, "r");
+      uint8_t fontSignature[4] = {};
+      bool validFont = downloadedFont &&
+                       downloadedFont.read(fontSignature, sizeof(fontSignature))
+                         == sizeof(fontSignature);
+      if (downloadedFont) downloadedFont.close();
+      validFont = validFont &&
+        ((fontSignature[0] == 0x00 && fontSignature[1] == 0x01 &&
+          fontSignature[2] == 0x00 && fontSignature[3] == 0x00) ||
+         (fontSignature[0] == 'O' && fontSignature[1] == 'T' &&
+          fontSignature[2] == 'T' && fontSignature[3] == 'O') ||
+         (fontSignature[0] == 't' && fontSignature[1] == 'r' &&
+          fontSignature[2] == 'u' && fontSignature[3] == 'e'));
+      if (!validFont) {
+        LittleFS.remove(fontTemporary);
+        appStoreStatus = "Arquivo TTF invalido";
+        finishAppDownload();
+        return;
+      }
+
       if (!commitLittleFsFile(fontTemporary,
                               "/fonts/downloaded-font.ttf")) {
         LittleFS.remove(fontTemporary);
         appStoreStatus = "Falha ao salvar fonte";
+        finishAppDownload();
         needsRedraw = true;
         return;
       }
+      finishAppDownload();
     }
 
     String installedPath = String("/apps/installed/") + entry.id + ".json";
