@@ -20,6 +20,12 @@ jobs:
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Install ESP32 core
         run: |
           ESP32_INDEX="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
@@ -40,6 +46,12 @@ jobs:
             --build-property upload.maximum_size=13107200 \
             --export-binaries \
             "$SKETCH_DIR"
+
+      - name: Build Android companion
+        run: |
+          phone-companion/gradlew --no-daemon -p phone-companion assembleDebug
+          cp phone-companion/app/build/outputs/apk/debug/app-debug.apk \
+            SmartwatchPhoneCompanion.apk
 
       - name: Rename firmware asset
         run: |
@@ -69,6 +81,7 @@ jobs:
           TAG_NAME="${GITHUB_REF_NAME}"
           gh release create "$TAG_NAME" \
             Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin \
+            SmartwatchPhoneCompanion.apk \
             littlefs.bin \
             data/fonts/roboto.ttf \
             licenses/Roboto-OFL.txt \

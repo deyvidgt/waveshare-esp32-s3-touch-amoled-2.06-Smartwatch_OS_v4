@@ -26,7 +26,7 @@ The board package's default upload-size limit is too small for this firmware, so
 
 ## GitHub OTA releases
 
-Push a version tag such as `v4.1.15`. GitHub Actions builds the firmware and attaches `Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin`, `littlefs.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
+Push a version tag such as `v4.1.16`. GitHub Actions builds the firmware and Android Companion APK and attaches them with `littlefs.bin`, `roboto.ttf`, and the Roboto license to the Release. The watch checks the latest Release from Settings.
 
 If publishing under another GitHub owner or repository, update `GITHUB_OWNER` and `GITHUB_REPOSITORY` in the sketch.
 
@@ -63,7 +63,7 @@ Na terceira pagina do menu:
 - **Satelites** mostra os satelites recebidos em sentencas NMEA GSV, com identificador, elevacao, azimute e intensidade do sinal; permite paginar a lista. Precisa de um receptor GPS que envie GSV. Alimente o receptor conforme as especificacoes dele.
 - **Scanner I2C** procura dispositivos nos enderecos `0x08` a `0x77` pelo barramento da placa (SDA GPIO15, SCL GPIO14); toque em **REESCANEAR** para repetir.
 
-Em **Configuracoes**, use o atalho **ENERG** para ajustar o brilho, ativar Economia (limita o brilho sem alterar o valor salvo), ligar/desligar AOD e configurar o timeout da tela entre 5 e 60 segundos. **VISUAL** permite escolher entre seis cores de destaque, tres estilos de mostrador (painel, minimalista e analogico) e as fontes instaladas; as escolhas ficam salvas. Os atalhos **SOM**, **HORA** e **ALERT** abrem os controles de audio, relogio e notificacoes; **Sobre** mostra a versao instalada do firmware. Em **Hora**, a data, hora e fuso podem ser ajustados manualmente; a sincronizacao NTP requer Wi-Fi conectado. Sem um RTC com bateria, o ajuste manual nao sobrevive a uma perda completa de energia. O recebimento de notificacoes do celular por BLE ainda nao esta implementado; a tela de notificacoes informa essa limitacao em vez de mostrar mensagens ficticias.
+Em **Configuracoes**, use o atalho **ENERG** para ajustar o brilho, ativar Economia (limita o brilho sem alterar o valor salvo), ligar/desligar AOD e configurar o timeout da tela entre 5 e 60 segundos. **VISUAL** permite escolher entre seis cores de destaque, tres estilos de mostrador (painel, minimalista e analogico) e as fontes instaladas; as escolhas ficam salvas. Os atalhos **SOM**, **HORA** e **ALERT** abrem os controles de audio, relogio e notificacoes; **Sobre** mostra a versao instalada do firmware. Em **Hora**, a data, hora e fuso podem ser ajustados manualmente; a sincronizacao NTP requer Wi-Fi conectado. Sem um RTC com bateria, o ajuste manual nao sobrevive a uma perda completa de energia.
 
 ## Loja de aplicativos (primeira etapa)
 
@@ -79,6 +79,10 @@ O app **Notas** permite criar e editar ate oito notas de texto (120 caracteres c
 
 A quinta pagina do menu inclui **Snake**, **2048** e **Tamagochi**. Snake usa as setas na tela; 2048 usa os botoes direcionais. Ambos permitem reiniciar e guardam o recorde. No Tamagochi, os botoes alimentam, brincam, colocam para dormir ou limpam o bichinho; os quatro indicadores e o estado atual ficam salvos. As necessidades diminuem gradualmente enquanto o firmware esta ligado.
 
-## Air Mouse Bluetooth
+## Controle e sincronizacao com Android
 
-A sexta pagina do menu abre o **Air Mouse**. Pareie o relogio com o computador pelo Bluetooth e use **INICIAR** para controlar o cursor com o movimento do pulso; os botoes **-** e **+** ajustam a sensibilidade, e os botoes na tela enviam cliques esquerdo e direito. O controle usa o giroscopio QMI8658 integrado e Bluetooth HID; a tela informa se o sensor e o host estao prontos. O movimento e a calibracao dos eixos devem ser verificados no dispositivo host.
+A sétima pagina do menu contém **Agenda** e **Notificacoes**; a sexta contém o **Air Mouse**. O app Android em `phone-companion/` conecta ao serviço BLE do relógio e precisa permanecer ativo (aviso permanente) para sincronizar a agenda, encaminhar notificações e receber o comando **LOCALIZAR TELEFONE**. No Android, conceda acesso a notificações nas configurações do sistema e a agenda no app; a sincronização manual envia os próximos cinco eventos dos sete dias seguintes. Notificações podem conter texto privado e são transmitidas ao relógio por Bluetooth.
+
+Na tela **Player BT / Midia**, o relógio envia comandos Bluetooth HID de volume, faixa anterior/próxima e reproduzir/pausar. Para controlar o telefone, pareie também **Smartwatch_OS_V4** nas configurações Bluetooth como dispositivo HID. **FOTO / OBTURADOR** envia Volume+; deixe o app Camera aberto, pois o suporte a esse atalho depende do telefone e do app de câmera. **LOCALIZAR TELEFONE** faz o app Companion tocar e vibrar; mantenha o relógio conectado e use **Parar alerta do telefone** no app para silenciar. A integração complementar é Android; o iOS pode aceitar comandos HID, mas não recebe agenda/notificações nem o alerta do Companion.
+
+O **Air Mouse** usa o giroscópio QMI8658 integrado e Bluetooth HID. Use **INICIAR** para controlar o cursor com o movimento do pulso; **-** e **+** ajustam a sensibilidade e os botões na tela enviam cliques. O pareamento HID e a calibração dos eixos devem ser verificados no dispositivo host.

@@ -167,7 +167,7 @@ enum AppState {
 AppState currentScreen = STATE_MENU;
 AppState nameEditReturnScreen = STATE_WELCOME;
 
-static const char* FIRMWARE_VERSION = "4.1.15";
+static const char* FIRMWARE_VERSION = "4.1.16";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
@@ -1226,7 +1226,7 @@ void setup() {
   ArduinoOTA.setHostname("smartwatch-os-v4");
   ArduinoOTA.begin();
 
-  phoneBleInputQueue = xQueueCreate(5, sizeof(PhoneBleLine));
+  phoneBleInputQueue = xQueueCreate(12, sizeof(PhoneBleLine));
   if (!phoneBleInputQueue) {
     Serial.println("BLE celular: falha ao criar fila de recepcao.");
   }
