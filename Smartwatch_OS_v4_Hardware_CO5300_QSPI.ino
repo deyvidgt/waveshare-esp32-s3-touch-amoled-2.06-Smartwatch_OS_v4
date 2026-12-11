@@ -718,8 +718,8 @@ int effectiveScreenBrightness() {
 if (!screenIsOff && currentScreen == STATE_WEATHER &&
     WiFi.status() == WL_CONNECTED &&
     (lastWeatherAttemptAt == 0 ||
-     now - lastWeatherAttemptAt >= 1800000UL)) {
-  lastWeatherAttemptAt = now;
+     millis() - lastWeatherAttemptAt >= 1800000UL)) {
+  lastWeatherAttemptAt = millis();
   refreshWeather();
   needsRedraw = true;
 }
@@ -938,7 +938,7 @@ void updateFitnessSensors(unsigned long now) {
       needsRedraw = true;
     }
   }
-  if (delta < 0.02f) stepPeakArmed = true;
+  bool stepPeakArmed = true;
   previousAccelerationDelta = delta;
 
   if (sleepTrackingActive) {
@@ -3266,8 +3266,8 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     if (watchFaceStyle == 6) {
       lcd.fillRoundRect(25, 105, 360, 190, 22, 0x1082);
       lcd.drawRoundRect(25, 105, 360, 190, 22, appearanceAccentColor());
-      String hourText = timeStr.substring(0, 2);
-      String minuteText = timeStr.substring(3, 5);
+      String hourText = String(timeStr[0]) + String(timeStr[1]);
+      String minuteText = String(timeStr[3]) + String(timeStr[4]);
       lcd.fillRoundRect(45, 145, 145, 110, 18, 0x2104);
       lcd.fillRoundRect(220, 145, 145, 110, 18, 0x2104);
       lcd.setTextColor(appearanceAccentColor(), 0x2104);
