@@ -27,6 +27,9 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -286,6 +289,14 @@ public final class WatchCompanionService extends Service {
             startFindPhoneAlarm();
         } else if ("CMD|STOP_FIND".equals(line)) {
             stopFindPhoneAlarm();
+        } else if ("CMD|VOICE".equals(line)) {
+            startVoiceRecognition();
+        } else if (line.startsWith("CMD|TUNE|")) {
+            String freqStr = line.substring(9).trim();
+            try {
+                float freq = Float.parseFloat(freqStr);
+                playTunerTone(freq);
+            } catch (NumberFormatException ignored) {}
         }
     }
 
@@ -374,7 +385,94 @@ public final class WatchCompanionService extends Service {
         return encoded.toString();
     }
 
-    private void startFindPhoneAlarm() {
+    private SpeechRecognizer speechRecognizer;
+    private android.media.AudioTrack audioTrack;
+    private Runnable tunerRunnable;
+
+    private void startVoiceRecognition() {
+        handler.post(() -> {
+            if (speechRecognizer != null) {
+                try {
+                    speechRecognizer.destroy();
+                } catch (Exception ignored) {}
+                speechRecognizer = null;
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                sendLine("VOICE|Reconhecimento indisponivel\n");
+                return;
+            }
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    updateNotification("Ouvindo comando de voz...");
+                    sendLine("VOICE|Ouvindo...\n");
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onError(int error) {
+                    updateNotification("Erro no reconhecimento de voz");
+                    sendLine("VOICE|Erro no reconhecimento\n");
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        String text = matches.get(0);
+                        updateNotification("Comando: " + text);
+                        sendLine("VOICE|" + text + "\n");
+                    } else {
+                        sendLine("VOICE|Nao compreendido\n");
+                    }
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt_BR");
+            speechRecognizer.startListening(intent);
+        });
+    }
+
+    private void playTunerTone(float freqHz) {
+        if (freqHz < 50.0f) freqHz = 50.0f;
+        if (freqHz > 2000.0f) freqHz = 2000.0f;
+        final float freq = freqHz;
+        handler.post(() -> {
+            if (audioTrack != null) {
+                try {
+                    audioTrack.stop();
+                    audioTrack.release();
+                } catch (Exception ignored) {}
+                audioTrack = null;
+            }
+            int sampleRate = 8000;
+            int numSamples = sampleRate; // 1 second buffer, looping
+            double[] sample = new double[numSamples];
+            byte[] generatedSnd = new byte[2 * numSamples];
+
+            for (int i = 0; i < numSamples; ++i) {
+                sample[i] = Math.sin(2 * Math.PI * i / (sampleRate / freq));
+                short val = (short) (sample[i] * 32767);
+                generatedSnd[2 * i] = (byte) (val & 0x00ff);
+                generatedSnd[2 * i + 1] = (byte) ((val & 0xff00) >>> 8);
+            }
+
+            audioTrack = new android.media.AudioTrack(
+                    android.media.AudioManager.STREAM_MUSIC,
+                    sampleRate,
+                    android.media.AudioFormat.CHANNEL_OUT_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT,
+                    generatedSnd.length,
+                    android.media.AudioTrack.MODE_STATIC
+            );
+            audioTrack.write(generatedSnd, 0, generatedSnd.length);
+            audioTrack.setLoopPoints(0, numSamples, -1);
+            audioTrack.play();
+            updateNotification("Afinador tocando: " + String.format(Locale.US, "%.1f Hz", freq));
+        });
+    }
         stopFindPhoneAlarm();
         try {
             toneGenerator = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
