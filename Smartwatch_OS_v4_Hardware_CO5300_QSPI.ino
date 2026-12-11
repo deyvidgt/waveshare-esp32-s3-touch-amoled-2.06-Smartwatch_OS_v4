@@ -18,6 +18,7 @@
 #include <esp_random.h>
 #include <esp_system.h>
 #include <esp_chip_info.h>
+#include <mbedtls/sha256.h>
 #include <SensorQMI8658.hpp>
 #include <OpenFontRender.h>
 #include <HTTPClient.h>
@@ -217,6 +218,8 @@ static constexpr size_t USERNAME_MAX_LENGTH = 18;
 
 // Protótipos
 void drawMenu();
+void drawWallpaperBackdrop();
+void renderCurrentScreen();
 void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color);
 void drawPageTabIcon(int page, int centerX, int centerY, uint16_t color);
 void drawMediaPlayer();
@@ -298,6 +301,7 @@ void requestNtpSync();
 bool initializeBleepAudio();
 void playBleepTone(uint16_t frequency);
 void loadAppCatalog();
+void openAppCatalogScreen(AppState screen);
 void refreshAppCatalogFromNetwork();
 void installAppPackage(size_t packageIndex);
 void uninstallAppPackage(size_t packageIndex);
@@ -594,6 +598,7 @@ struct AppPackageEntry {
   String name;
   String version;
   String description;
+  String kind;
   String catalogPath;
   bool installed;
 };
@@ -607,7 +612,10 @@ String selectedPackageId = "";
 unsigned long appStoreAnimationUntil = 0;
 unsigned long appStoreAnimationUpdateAt = 0;
 unsigned long appStoreEnteredAt = 0;
+unsigned long appStoreProgressRedrawAt = 0;
 int appStorePulseRow = -1;
+int appStoreDownloadPercent = 0;
+bool appStoreDownloadActive = false;
 uint8_t *trueTypeFontData = nullptr;
 size_t trueTypeFontSize = 0;
 struct FontOption {
@@ -644,6 +652,63 @@ void applyScreenBrightness() {
   displayPanel->setBrightness(effectiveScreenBrightness());
 }
 
+bool ensureTlsTime() {
+  time_t now = time(nullptr);
+  if (now >= 1704067200) return true;
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  unsigned long startedAt = millis();
+  while (millis() - startedAt < 8000UL) {
+    delay(200);
+    now = time(nullptr);
+    if (now >= 1704067200) return true;
+  }
+  return false;
+}
+
+void configureTrustedTls(WiFiClientSecure& client) {
+  client.useBuiltinCACertBundle();
+}
+
+void reportAppDownloadProgress(const char* label, size_t current,
+                              size_t total) {
+  appStoreDownloadActive = true;
+  appStoreDownloadPercent = total > 0
+    ? static_cast<int>(min(static_cast<size_t>(100), current * 100 / total))
+    : 0;
+  appStoreStatus = String(label) + " " +
+                   String(appStoreDownloadPercent) + "%";
+  unsigned long now = millis();
+  if (currentScreen == STATE_APP_STORE &&
+      now - appStoreProgressRedrawAt >= 250UL) {
+    appStoreProgressRedrawAt = now;
+    renderCurrentScreen();
+  }
+}
+
+bool commitLittleFsFile(const String& temporaryPath,
+                        const String& destinationPath) {
+  String backupPath = destinationPath + ".bak";
+  LittleFS.remove(backupPath);
+  bool hasPrevious = LittleFS.exists(destinationPath);
+  if (hasPrevious && !LittleFS.rename(destinationPath, backupPath)) {
+    LittleFS.remove(temporaryPath);
+    return false;
+  }
+  if (!LittleFS.rename(temporaryPath, destinationPath)) {
+    if (hasPrevious) LittleFS.rename(backupPath, destinationPath);
+    LittleFS.remove(temporaryPath);
+    return false;
+  }
+  if (hasPrevious) LittleFS.remove(backupPath);
+  return true;
+}
+
+void finishAppDownload() {
+  appStoreDownloadActive = false;
+  appStoreDownloadPercent = 0;
+  needsRedraw = true;
+}
+
 void setScreen(AppState nextScreen) {
   if (nextScreen != currentScreen) {
     previousScreen = currentScreen;
@@ -677,6 +742,12 @@ void checkForFirmwareUpdate() {
     needsRedraw = true;
     return;
   }
+  if (!ensureTlsTime()) {
+    updateStatusMessage = "Falha ao sincronizar hora TLS";
+    updateAvailable = false;
+    needsRedraw = true;
+    return;
+  }
 
   String apiUrl = "https://api.github.com/repos/";
   apiUrl += GITHUB_OWNER;
@@ -685,7 +756,7 @@ void checkForFirmwareUpdate() {
   apiUrl += "/releases/latest";
 
   WiFiClientSecure secureClient;
-  secureClient.setInsecure();
+  configureTrustedTls(secureClient);
   HTTPClient http;
   http.setTimeout(8000);
   http.begin(secureClient, apiUrl);
@@ -738,13 +809,19 @@ void installFirmwareUpdate() {
     needsRedraw = true;
     return;
   }
+  if (WiFi.status() != WL_CONNECTED || !ensureTlsTime()) {
+    updateStatusMessage = WiFi.status() == WL_CONNECTED
+      ? "Falha ao sincronizar hora TLS" : "Wi-Fi desconectado";
+    needsRedraw = true;
+    return;
+  }
 
   updateStatusMessage = "Baixando firmware...";
   needsRedraw = true;
   renderCurrentScreen();
 
   WiFiClientSecure secureClient;
-  secureClient.setInsecure();
+  configureTrustedTls(secureClient);
   secureClient.setTimeout(15000);
   httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpUpdate.onProgress([](int current, int total) {
@@ -1182,8 +1259,8 @@ void loop() {
       case 'B': setScreen(STATE_BLEEP_MIXER); break;
       case 'G': setScreen(STATE_GPS_VIEWER); break;
       case 'I': setScreen(STATE_I2C_SCANNER); scanI2CDevices(); needsRedraw = true; break;
-      case 'A': loadAppCatalog(); setScreen(STATE_APP_STORE); break;
-      case 'M': loadAppCatalog(); setScreen(STATE_INSTALLED_APPS); break;
+      case 'A': openAppCatalogScreen(STATE_APP_STORE); break;
+      case 'M': openAppCatalogScreen(STATE_INSTALLED_APPS); break;
       case 's': setScreen(STATE_BLE_NOTIFICATIONS); break;
       case 't': setScreen(STATE_UNIT_CONVERTER); break;
       case 'u': setScreen(STATE_VOICE_NOTES); break;
@@ -1931,6 +2008,7 @@ void drawStatusBar() {
 
   void drawMenu() {
     lcd.fillScreen(TFT_BLACK);
+    drawWallpaperBackdrop();
     drawStatusBar();
 
     int titleOffset = 0;
@@ -2178,7 +2256,56 @@ void drawStatusBar() {
     lcd.fillRoundRect(35, 420, 340, 45, 12, 0x1082);
     lcd.setTextColor(TFT_WHITE, 0x1082);
     lcd.setCursor(70, 436);
-    lcd.print("Aplicar em todos os menus");
+    lcd.print("Mostrador + menu principal");
+  }
+
+  void drawWallpaperBackdrop() {
+    switch (wallpaperIndex) {
+      case 1:
+        lcd.fillTriangle(0, 0, 210, 0, 0, 210, 0x4000);
+        lcd.fillCircle(390, 455, 85, 0x8000);
+        break;
+      case 2:
+        lcd.drawCircle(15, 390, 115, 0x021F);
+        lcd.drawCircle(15, 390, 90, 0x021F);
+        lcd.drawCircle(390, 110, 125, 0x001F);
+        break;
+      case 3:
+        for (int y = 16; y < LCD_HEIGHT; y += 34) {
+          lcd.drawFastHLine(0, y, LCD_WIDTH, 0x0120);
+        }
+        break;
+      case 4:
+        lcd.drawCircle(205, 235, 190, 0x180F);
+        lcd.drawCircle(205, 235, 160, 0x012F);
+        break;
+      case 5:
+        for (int x = 8; x < LCD_WIDTH; x += 48) {
+          lcd.drawFastVLine(x, 0, LCD_HEIGHT, 0x1082);
+        }
+        for (int y = 10; y < LCD_HEIGHT; y += 48) {
+          lcd.drawFastHLine(0, y, LCD_WIDTH, 0x1082);
+        }
+        break;
+      case 6:
+        lcd.fillTriangle(0, 350, 130, 170, 190, 480, 0x2008);
+        lcd.fillTriangle(410, 20, 410, 260, 260, 160, 0x4008);
+        break;
+      case 7:
+        for (int i = 0; i < 15; ++i) {
+          lcd.fillCircle((i * 73) % LCD_WIDTH,
+                         (i * 97) % LCD_HEIGHT, 2, 0x7BEF);
+        }
+        break;
+      case 8:
+        lcd.drawTriangle(10, 455, 195, 40, 390, 455, 0x1082);
+        lcd.drawTriangle(55, 430, 195, 105, 350, 430, 0x200F);
+        break;
+      default:
+        lcd.fillCircle(18, 455, 70, 0x001F);
+        lcd.fillCircle(394, 20, 90, 0x200F);
+        break;
+    }
   }
 
   void drawVoiceRecorder() {
@@ -5508,6 +5635,16 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     }
     if (kind == "font") {
       String asset = manifest["asset"] | "";
+      String digest = manifest["sha256"] | "";
+      if (digest.length() != 64) return false;
+      for (size_t i = 0; i < digest.length(); ++i) {
+        char character = digest[i];
+        if (!((character >= '0' && character <= '9') ||
+              (character >= 'a' && character <= 'f') ||
+              (character >= 'A' && character <= 'F'))) {
+          return false;
+        }
+      }
       return asset.length() > 0 && asset.length() <= 48 &&
              asset.endsWith(".ttf") && asset.indexOf('/') < 0;
     }
@@ -5519,6 +5656,12 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       appStoreStatus = "Wi-Fi desconectado";
       return;
     }
+    if (!ensureTlsTime()) {
+      appStoreStatus = "Falha na hora do sistema";
+      return;
+    }
+    appStoreStatus = "Baixando catalogo...";
+    needsRedraw = true;
 
     String catalogUrl = "https://raw.githubusercontent.com/";
     catalogUrl += GITHUB_OWNER;
@@ -5530,7 +5673,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     catalogUrl += "index.json";
 
     WiFiClientSecure secureClient;
-    secureClient.setInsecure();
+    configureTrustedTls(secureClient);
     secureClient.setTimeout(10000);
     HTTPClient http;
     http.setTimeout(10000);
@@ -5543,7 +5686,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       http.end();
       return;
     }
-    if (http.getSize() > 4096) {
+    if (http.getSize() <= 0 || http.getSize() > 4096) {
       appStoreStatus = "Indice remoto muito grande";
       http.end();
       return;
@@ -5560,11 +5703,12 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
     JsonArray packageFiles = index["packages"].as<JsonArray>();
     size_t downloaded = 0;
+    size_t processed = 0;
     for (JsonVariant packageValue : packageFiles) {
-      if (downloaded >= APP_PACKAGE_LIMIT ||
-          !packageValue.is<const char*>()) {
+      if (processed >= APP_PACKAGE_LIMIT) {
         break;
       }
+      if (!packageValue.is<const char*>()) continue;
       String packageFileName = packageValue.as<const char*>();
       if (packageFileName.isEmpty() ||
           packageFileName.length() > 48 ||
@@ -5572,6 +5716,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
           !packageFileName.endsWith(".json")) {
         continue;
       }
+      ++processed;
 
       String manifestUrl = "https://raw.githubusercontent.com/";
       manifestUrl += GITHUB_OWNER;
@@ -5583,7 +5728,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       manifestUrl += packageFileName;
 
       WiFiClientSecure manifestClient;
-      manifestClient.setInsecure();
+      configureTrustedTls(manifestClient);
       manifestClient.setTimeout(10000);
       HTTPClient manifestHttp;
       manifestHttp.setTimeout(10000);
@@ -5592,66 +5737,70 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
       int manifestCode = manifestHttp.GET();
       if (manifestCode != HTTP_CODE_OK ||
+          manifestHttp.getSize() <= 0 ||
           manifestHttp.getSize() > 2048) {
         manifestHttp.end();
         continue;
       }
 
-      JsonDocument manifest;
-      DeserializationError manifestError =
-        deserializeJson(manifest, manifestHttp.getStream());
-      manifestHttp.end();
-      if (manifestError) continue;
-
-      String appId = manifest["id"] | "";
-      if (!validateAppManifest(manifest, appId)) continue;
-
-      String destinationPath = "/apps/catalog/" + appId + ".json";
-      String temporaryPath = destinationPath + ".tmp";
-      manifestHttp.begin(manifestClient, manifestUrl);
-      manifestHttp.addHeader("User-Agent", "Smartwatch-OS");
-      manifestCode = manifestHttp.GET();
-      if (manifestCode != HTTP_CODE_OK ||
-          manifestHttp.getSize() > 2048) {
-        manifestHttp.end();
-        continue;
-      }
+      size_t contentLength = static_cast<size_t>(manifestHttp.getSize());
+      String temporaryPath = "/apps/catalog/" + packageFileName + ".tmp";
       File destination = LittleFS.open(temporaryPath, "w");
       if (!destination) {
         manifestHttp.end();
+        appStoreStatus = "Sem espaco para catalogo";
         continue;
       }
       WiFiClient* stream = manifestHttp.getStreamPtr();
       uint8_t buffer[256];
       bool copied = true;
       size_t written = 0;
-      while (manifestHttp.connected() && written < 2048) {
-        size_t bytesRead = stream->readBytes(buffer, sizeof(buffer));
-        if (bytesRead == 0) break;
-        written += bytesRead;
-        if (written > 2048 ||
-            destination.write(buffer, bytesRead) != bytesRead) {
+      while (written < contentLength) {
+        size_t chunkSize = min(sizeof(buffer), contentLength - written);
+        size_t bytesRead = stream->readBytes(buffer, chunkSize);
+        if (bytesRead == 0) {
           copied = false;
           break;
         }
+        written += bytesRead;
+        if (destination.write(buffer, bytesRead) != bytesRead) {
+          copied = false;
+          break;
+        }
+        reportAppDownloadProgress("Catalogo", written, contentLength);
       }
       destination.close();
       manifestHttp.end();
-      if (!copied) {
+      if (!copied || written != contentLength) {
         LittleFS.remove(temporaryPath);
         continue;
       }
-      LittleFS.remove(destinationPath);
-      if (LittleFS.rename(temporaryPath, destinationPath)) {
+
+      File manifestFile = LittleFS.open(temporaryPath, "r");
+      JsonDocument manifest;
+      bool manifestValid = false;
+      if (manifestFile) {
+        manifestValid = !deserializeJson(manifest, manifestFile);
+      }
+      if (manifestFile) manifestFile.close();
+      String appId = manifest["id"] | "";
+      if (!manifestValid || !validateAppManifest(manifest, appId)) {
+        LittleFS.remove(temporaryPath);
+        continue;
+      }
+
+      String destinationPath = "/apps/catalog/" + appId + ".json";
+      if (commitLittleFsFile(temporaryPath, destinationPath)) {
         ++downloaded;
       } else {
-        LittleFS.remove(temporaryPath);
+        appStoreStatus = "Falha ao salvar catalogo";
       }
     }
 
     appStoreStatus = downloaded > 0
       ? "Catalogo atualizado"
       : "Catalogo remoto sem alteracoes";
+    finishAppDownload();
   }
 
   void loadAppCatalog() {
@@ -5659,7 +5808,9 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     appStoreEnteredAt = millis();
     appStorePulseRow = -1;
     appStoreAnimationUntil = millis() + 300;
+    appStoreStatus = "Atualizando catalogo...";
     refreshAppCatalogFromNetwork();
+    String catalogStatus = appStoreStatus;
     File catalogDirectory = LittleFS.open("/apps/catalog");
     if (!catalogDirectory || !catalogDirectory.isDirectory()) {
       appStoreStatus = "Catalogo nao encontrado";
@@ -5686,6 +5837,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
               entry.name = manifest["name"] | appId;
               entry.version = manifest["version"] | "0";
               entry.description = manifest["description"] | "";
+              entry.kind = manifest["kind"] | "";
               entry.catalogPath = catalogPath;
               entry.installed = LittleFS.exists(
                 (String("/apps/installed/") + appId + ".json").c_str());
@@ -5715,7 +5867,24 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     else if (installedAppsPage >= installedPageCount) {
       installedAppsPage = installedPageCount - 1;
     }
-    appStoreStatus = String(appPackageCount) + " pacote(s) no catalogo";
+    appStoreStatus = catalogStatus;
+    if (appPackageCount > 0) {
+      appStoreStatus += " | " + String(appPackageCount) + " itens";
+    }
+  }
+
+  void openAppCatalogScreen(AppState screen) {
+    if (screen != STATE_APP_STORE && screen != STATE_INSTALLED_APPS) return;
+    appPackageCount = 0;
+    appStoreStatus = WiFi.status() == WL_CONNECTED
+      ? "Conectando ao catalogo..."
+      : "Wi-Fi desconectado; usando catalogo salvo";
+    appStoreDownloadActive = false;
+    appStoreEnteredAt = millis();
+    setScreen(screen);
+    renderCurrentScreen();
+    loadAppCatalog();
+    needsRedraw = true;
   }
 
   void installAppPackage(size_t packageIndex) {
@@ -5750,7 +5919,14 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         needsRedraw = true;
         return;
       }
+      if (!ensureTlsTime()) {
+        appStoreStatus = "Falha na hora do sistema";
+        needsRedraw = true;
+        return;
+      }
       String asset = manifest["asset"] | "";
+      String expectedDigest = manifest["sha256"] | "";
+      expectedDigest.toLowerCase();
       String fontUrl = "https://raw.githubusercontent.com/";
       fontUrl += GITHUB_OWNER;
       fontUrl += "/";
@@ -5761,7 +5937,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       fontUrl += asset;
 
       WiFiClientSecure fontClient;
-      fontClient.setInsecure();
+      configureTrustedTls(fontClient);
       fontClient.setTimeout(15000);
       HTTPClient fontHttp;
       fontHttp.setTimeout(15000);
@@ -5787,28 +5963,50 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       }
       WiFiClient* fontStream = fontHttp.getStreamPtr();
       uint8_t fontBuffer[256];
+      size_t contentLength = static_cast<size_t>(fontHttp.getSize());
       size_t fontWritten = 0;
       bool fontCopied = true;
-      while (fontHttp.connected() && fontWritten < 2097152) {
-        size_t bytesRead = fontStream->readBytes(fontBuffer, sizeof(fontBuffer));
-        if (bytesRead == 0) break;
+      uint8_t actualDigest[32] = {};
+      mbedtls_sha256_context shaContext;
+      mbedtls_sha256_init(&shaContext);
+      bool hashReady = mbedtls_sha256_starts(&shaContext, 0) == 0;
+      while (hashReady && fontWritten < contentLength) {
+        size_t chunkSize = min(sizeof(fontBuffer), contentLength - fontWritten);
+        size_t bytesRead = fontStream->readBytes(fontBuffer, chunkSize);
+        if (bytesRead == 0) {
+          fontCopied = false;
+          break;
+        }
         fontWritten += bytesRead;
-        if (fontWritten > 2097152 ||
+        if (mbedtls_sha256_update(&shaContext, fontBuffer, bytesRead) != 0 ||
             fontDestination.write(fontBuffer, bytesRead) != bytesRead) {
           fontCopied = false;
           break;
         }
+        reportAppDownloadProgress("Baixando fonte", fontWritten,
+                                  contentLength);
       }
+      if (hashReady && fontWritten == contentLength &&
+          mbedtls_sha256_finish(&shaContext, actualDigest) != 0) {
+        fontCopied = false;
+      }
+      mbedtls_sha256_free(&shaContext);
       fontDestination.close();
       fontHttp.end();
-      if (!fontCopied || fontWritten == 0) {
+      char actualDigestHex[65] = {};
+      for (size_t i = 0; i < sizeof(actualDigest); ++i) {
+        snprintf(actualDigestHex + i * 2, 3, "%02x", actualDigest[i]);
+      }
+      if (!fontCopied || !hashReady || fontWritten != contentLength ||
+          String(actualDigestHex) != expectedDigest) {
         LittleFS.remove(fontTemporary);
-        appStoreStatus = "Falha ao baixar fonte";
+        appStoreStatus = fontWritten == contentLength
+          ? "Hash da fonte invalido" : "Download incompleto";
         needsRedraw = true;
         return;
       }
-      LittleFS.remove("/fonts/downloaded-font.ttf");
-      if (!LittleFS.rename(fontTemporary, "/fonts/downloaded-font.ttf")) {
+      if (!commitLittleFsFile(fontTemporary,
+                              "/fonts/downloaded-font.ttf")) {
         LittleFS.remove(fontTemporary);
         appStoreStatus = "Falha ao salvar fonte";
         needsRedraw = true;
@@ -5915,9 +6113,8 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     String path = String("/apps/installed/") + appId + ".json";
     File packageFile = LittleFS.open(path, "r");
     if (!packageFile) {
-      appStoreStatus = "Instale o app pela Loja";
-      loadAppCatalog();
-      setScreen(STATE_APP_STORE);
+      appStoreStatus = "Pacote ausente; atualizando loja";
+      openAppCatalogScreen(STATE_APP_STORE);
       return;
     }
     if (packageFile.size() > 2048) {
@@ -6220,7 +6417,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     lcd.setCursor(45, 70);
-    lcd.println("Catalogo seguro remoto (API 1)");
+    lcd.println("Temas e fontes baixaveis | apps nativos");
 
     unsigned long entranceElapsed =
       millis() - appStoreEnteredAt;
@@ -6251,6 +6448,10 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       lcd.print(entry.name);
       lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
       lcd.setCursor(84, y + 42);
+      if (entry.kind == "theme") lcd.print("TEMA | ");
+      else if (entry.kind == "font") lcd.print("FONTE | ");
+      else if (entry.kind == "builtin") lcd.print("APP NATIVO | ");
+      else lcd.print("CARTAO | ");
       lcd.print(entry.description);
       lcd.setTextColor(entry.installed ? TFT_GREEN : appearanceAccentColor(), 0x1082);
       lcd.setCursor(280, y + 31);
@@ -6273,9 +6474,18 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setCursor(350, 410);
     lcd.print(">");
     lcd.setCursor(38, 465);
-    lcd.print(appStoreStatus);
-    if (millis() < appStoreAnimationUntil &&
-        appStoreStatus.indexOf("Conectando") >= 0) {
+    String visibleStatus = appStoreStatus;
+    if (visibleStatus.length() > 38) visibleStatus = visibleStatus.substring(0, 38);
+    lcd.print(visibleStatus);
+    if (appStoreDownloadActive) {
+      lcd.fillRoundRect(40, 448, 320, 8, 4, 0x2104);
+      int progressWidth = appStoreDownloadPercent * 316 / 100;
+      if (progressWidth > 0) {
+        lcd.fillRoundRect(42, 450, progressWidth, 4, 2,
+                          appearanceAccentColor());
+      }
+    } else if (millis() < appStoreAnimationUntil &&
+               appStoreStatus.indexOf("Conectando") >= 0) {
       size_t dotCount = ((millis() / 180) % 4);
       lcd.setCursor(365, 465);
       for (size_t dot = 0; dot < dotCount; ++dot) lcd.print(".");
@@ -6326,7 +6536,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       lcd.print(appPackages[i].name);
       lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
       lcd.setCursor(84, y + 45);
-      lcd.print("Versao ");
+      if (appPackages[i].kind == "theme") lcd.print("TEMA | ");
+      else if (appPackages[i].kind == "font") lcd.print("FONTE | ");
+      else if (appPackages[i].kind == "builtin") lcd.print("APP NATIVO | ");
+      else lcd.print("CARTAO | ");
+      lcd.print("v");
       lcd.print(appPackages[i].version);
       row++;
     }
@@ -7657,11 +7871,9 @@ void drawNotesEditor() {
               else if (tile == 8) setScreen(STATE_ASTRO_COMPASS);
             } else if (menuPage == 3) {
               if (tile == 0) {
-                loadAppCatalog();
-                setScreen(STATE_APP_STORE);
+                openAppCatalogScreen(STATE_APP_STORE);
               } else if (tile == 1) {
-                loadAppCatalog();
-                setScreen(STATE_INSTALLED_APPS);
+                openAppCatalogScreen(STATE_INSTALLED_APPS);
               } else if (tile == 2) setScreen(STATE_GPS_TRACKER);
               else if (tile == 3) setScreen(STATE_VOICE_NOTES);
               else if (tile == 4) setScreen(STATE_UNIT_CONVERTER);
