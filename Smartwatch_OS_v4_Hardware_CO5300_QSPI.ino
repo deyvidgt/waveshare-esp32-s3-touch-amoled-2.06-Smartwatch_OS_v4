@@ -2773,6 +2773,7 @@ void drawStatusBar() {
   }
 
   void drawVoiceRecorder() {
+    lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(TFT_RED, TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(95, 50);
@@ -2780,8 +2781,10 @@ void drawStatusBar() {
     lcd.fillCircle(205, 250, 50, TFT_RED);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setTextSize(1);
-    lcd.setCursor(140, 330);
+    lcd.setCursor(115, 330);
     lcd.println("Gravando via Microfone I2S");
+    lcd.setCursor(140, 355);
+    lcd.println("Toque para parar");
   }
 
   void drawStepCounter() {
