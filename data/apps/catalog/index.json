@@ -3,6 +3,9 @@
   "packages": [
     "bleep-mixer.json",
     "gps-viewer.json",
-    "i2c-scanner.json"
+    "i2c-scanner.json",
+    "theme-neon.json",
+    "theme-ocean.json",
+    "font-roboto.json"
   ]
 }

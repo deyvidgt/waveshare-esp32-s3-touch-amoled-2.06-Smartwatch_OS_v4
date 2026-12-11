@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "theme-neon",
+  "name": "Tema Neon",
+  "version": "1.0.0",
+  "description": "Cores ciano e papel de parede geometrico",
+  "kind": "theme",
+  "accent": 0,
+  "wallpaper": 8
+}

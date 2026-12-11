@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "theme-ocean",
+  "name": "Tema Oceano",
+  "version": "1.0.0",
+  "description": "Azul profundo com papel de parede oceano",
+  "kind": "theme",
+  "accent": 4,
+  "wallpaper": 2
+}

@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "font-roboto",
+  "name": "Roboto",
+  "version": "1.0.0",
+  "description": "Fonte Roboto licenciada SIL OFL",
+  "kind": "font",
+  "asset": "roboto.ttf"
+}

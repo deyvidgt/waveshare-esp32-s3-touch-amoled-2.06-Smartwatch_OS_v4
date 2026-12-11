@@ -73,6 +73,8 @@ O catalogo remoto usa `data/apps/catalog/index.json` no GitHub. Ao abrir a Loja 
 
 Em **Visual** existem oito variaçoes de mostrador digital e analogico. A tela **Wallpapers** oferece nove temas gerados no firmware e aplica o tema selecionado ao mostrador.
 
+A Loja tambem aceita pacotes `theme` e `font`. Temas usam uma cor de destaque e um wallpaper definidos no manifesto; fontes baixam apenas um arquivo `.ttf` HTTPS validado (limite de 2 MiB) para `/fonts/downloaded-font.ttf`. O catalogo inclui exemplos de Tema Neon, Tema Oceano e Fonte Roboto. Ao desinstalar uma fonte, o firmware volta a usar a fonte GFX padrao se estiver usando o pacote removido.
+
 ## Bloco de notas
 
 O app **Notas** permite criar e editar ate oito notas de texto (120 caracteres cada), com teclado na tela, acentos, exclusao e salvamento no NVS do relogio. As notas permanecem apos reiniciar o firmware.

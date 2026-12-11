@@ -5870,6 +5870,22 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     }
     AppPackageEntry& entry = appPackages[packageIndex];
     String installedPath = String("/apps/installed/") + entry.id + ".json";
+    File installedPackage = LittleFS.open(installedPath, "r");
+    if (installedPackage) {
+      JsonDocument installedManifest;
+      if (!deserializeJson(installedManifest, installedPackage)) {
+        String kind = installedManifest["kind"] | "";
+        if (kind == "font") {
+          LittleFS.remove("/fonts/downloaded-font.ttf");
+          if (selectedFontIndex == FONT_OPTION_COUNT - 1) {
+            selectedFontIndex = 0;
+            preferences.putInt("font", 0);
+            loadSelectedFont();
+          }
+        }
+      }
+      installedPackage.close();
+    }
     if (!LittleFS.exists(installedPath) || !LittleFS.remove(installedPath)) {
       appStoreStatus = "Falha ao remover pacote";
       Serial.printf("App Store: falha ao remover %s.\n", entry.id.c_str());
@@ -5930,6 +5946,29 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         setScreen(STATE_I2C_SCANNER);
         scanI2CDevices();
       }
+      return;
+    }
+    if (kind == "theme") {
+      appearanceColorIndex = manifest["accent"] | 0;
+      wallpaperIndex = manifest["wallpaper"] | 0;
+      saveSettings();
+      appStoreStatus = manifest["name"] | "Tema aplicado";
+      needsRedraw = true;
+      setScreen(STATE_APPEARANCE_SETTINGS);
+      return;
+    }
+    if (kind == "font") {
+      if (!LittleFS.exists("/fonts/downloaded-font.ttf")) {
+        appStoreStatus = "Fonte baixada nao encontrada";
+        needsRedraw = true;
+        return;
+      }
+      selectedFontIndex = FONT_OPTION_COUNT - 1;
+      preferences.putInt("font", selectedFontIndex);
+      loadSelectedFont();
+      appStoreStatus = manifest["name"] | "Fonte aplicada";
+      needsRedraw = true;
+      setScreen(STATE_APPEARANCE_SETTINGS);
       return;
     }
 
