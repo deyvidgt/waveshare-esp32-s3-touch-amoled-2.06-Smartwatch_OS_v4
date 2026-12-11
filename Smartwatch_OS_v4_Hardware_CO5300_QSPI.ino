@@ -622,7 +622,8 @@ const FontOption FONT_OPTIONS[] = {
   {"Arial", "/fonts/arial.ttf"},
   {"Times New Roman", "/fonts/times_new_roman.ttf"},
   {"Elephant", "/fonts/elephant.ttf"},
-  {"MiSans", "/fonts/misans.ttf"}
+  {"MiSans", "/fonts/misans.ttf"},
+  {"Fonte baixada", "/fonts/downloaded-font.ttf"}
 };
 constexpr int FONT_OPTION_COUNT = sizeof(FONT_OPTIONS) / sizeof(FONT_OPTIONS[0]);
 int selectedFontIndex = 0;
@@ -1356,6 +1357,7 @@ void setup() {
     LittleFS.mkdir("/apps");
     LittleFS.mkdir("/apps/catalog");
     LittleFS.mkdir("/apps/installed");
+    LittleFS.mkdir("/fonts");
     loadSelectedFont();
   }
 
@@ -5498,6 +5500,17 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       String target = manifest["target"] | "";
       return target == "bleep" || target == "gps" || target == "i2c";
     }
+    if (kind == "theme") {
+      int accent = manifest["accent"] | -1;
+      int wallpaper = manifest["wallpaper"] | -1;
+      return accent >= 0 && accent < APPEARANCE_COLOR_COUNT &&
+             wallpaper >= 0 && wallpaper < WALLPAPER_COUNT;
+    }
+    if (kind == "font") {
+      String asset = manifest["asset"] | "";
+      return asset.length() > 0 && asset.length() <= 48 &&
+             asset.endsWith(".ttf") && asset.indexOf('/') < 0;
+    }
     return false;
   }
 
@@ -5728,6 +5741,79 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       Serial.printf("App Store: pacote %s rejeitado.\n", entry.id.c_str());
       needsRedraw = true;
       return;
+    }
+
+    String kind = manifest["kind"] | "";
+    if (kind == "font") {
+      if (WiFi.status() != WL_CONNECTED) {
+        appStoreStatus = "Wi-Fi desconectado";
+        needsRedraw = true;
+        return;
+      }
+      String asset = manifest["asset"] | "";
+      String fontUrl = "https://raw.githubusercontent.com/";
+      fontUrl += GITHUB_OWNER;
+      fontUrl += "/";
+      fontUrl += GITHUB_REPOSITORY;
+      fontUrl += "/";
+      fontUrl += APP_CATALOG_BRANCH;
+      fontUrl += "/data/fonts/";
+      fontUrl += asset;
+
+      WiFiClientSecure fontClient;
+      fontClient.setInsecure();
+      fontClient.setTimeout(15000);
+      HTTPClient fontHttp;
+      fontHttp.setTimeout(15000);
+      fontHttp.begin(fontClient, fontUrl);
+      fontHttp.addHeader("User-Agent", "Smartwatch-OS");
+      int fontCode = fontHttp.GET();
+      if (fontCode != HTTP_CODE_OK ||
+          fontHttp.getSize() <= 0 ||
+          fontHttp.getSize() > 2097152) {
+        fontHttp.end();
+        appStoreStatus = "Fonte remota indisponivel";
+        needsRedraw = true;
+        return;
+      }
+
+      String fontTemporary = "/fonts/downloaded-font.ttf.tmp";
+      File fontDestination = LittleFS.open(fontTemporary, "w");
+      if (!fontDestination) {
+        fontHttp.end();
+        appStoreStatus = "Sem espaco para a fonte";
+        needsRedraw = true;
+        return;
+      }
+      WiFiClient* fontStream = fontHttp.getStreamPtr();
+      uint8_t fontBuffer[256];
+      size_t fontWritten = 0;
+      bool fontCopied = true;
+      while (fontHttp.connected() && fontWritten < 2097152) {
+        size_t bytesRead = fontStream->readBytes(fontBuffer, sizeof(fontBuffer));
+        if (bytesRead == 0) break;
+        fontWritten += bytesRead;
+        if (fontWritten > 2097152 ||
+            fontDestination.write(fontBuffer, bytesRead) != bytesRead) {
+          fontCopied = false;
+          break;
+        }
+      }
+      fontDestination.close();
+      fontHttp.end();
+      if (!fontCopied || fontWritten == 0) {
+        LittleFS.remove(fontTemporary);
+        appStoreStatus = "Falha ao baixar fonte";
+        needsRedraw = true;
+        return;
+      }
+      LittleFS.remove("/fonts/downloaded-font.ttf");
+      if (!LittleFS.rename(fontTemporary, "/fonts/downloaded-font.ttf")) {
+        LittleFS.remove(fontTemporary);
+        appStoreStatus = "Falha ao salvar fonte";
+        needsRedraw = true;
+        return;
+      }
     }
 
     String installedPath = String("/apps/installed/") + entry.id + ".json";
