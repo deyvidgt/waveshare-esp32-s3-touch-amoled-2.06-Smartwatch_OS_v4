@@ -1,0 +1,15 @@
+{
+  "api": 1,
+  "id": "wellness-dashboard",
+  "name": "Painel de Saude",
+  "version": "1.0.0",
+  "description": "Atalho seguro para cardio e sono estimado",
+  "kind": "miniapp",
+  "title": "Painel de Saude",
+  "target": "health",
+  "lines": [
+    "Abre as leituras do MAX30102 externo.",
+    "Sem sensor, o relogio informa indisponibilidade.",
+    "As estimativas nao sao diagnostico medico."
+  ]
+}

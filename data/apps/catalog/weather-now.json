@@ -1,0 +1,15 @@
+{
+  "api": 1,
+  "id": "weather-now",
+  "name": "Clima Agora",
+  "version": "1.0.0",
+  "description": "Atalho para clima atual e cache local",
+  "kind": "miniapp",
+  "title": "Clima Agora",
+  "target": "weather",
+  "lines": [
+    "Usa Open-Meteo via HTTPS.",
+    "Prefere coordenadas GPS recentes.",
+    "Sem GPS, usa Sao Paulo como fallback."
+  ]
+}

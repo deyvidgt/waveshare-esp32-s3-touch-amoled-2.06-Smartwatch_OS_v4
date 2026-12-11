@@ -6,6 +6,8 @@
     "i2c-scanner.json",
     "theme-neon.json",
     "theme-ocean.json",
-    "font-roboto.json"
+    "font-roboto.json",
+    "wellness-dashboard.json",
+    "weather-now.json"
   ]
 }

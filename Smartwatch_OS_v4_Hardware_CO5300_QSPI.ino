@@ -145,6 +145,9 @@ enum AppState {
   STATE_SOS_FLASHLIGHT,
   // 35º Módulo: Afinador de Instrumentos Musical
   STATE_INSTRUMENT_TUNER,
+  STATE_SLEEP_MONITOR,
+  STATE_WORKOUT,
+  STATE_VOICE_ASSISTANT,
   // 4 Novas Escolhas do Usuário (1, 3, 4, 5)
   STATE_BT_SCANNER,
   STATE_RPM_TACHOMETER,
@@ -260,6 +263,9 @@ void drawVoiceNotes();
 void drawNotesEditor();
 void drawSosFlashlight();
 void drawInstrumentTuner();
+void drawSleepMonitor();
+void drawWorkout();
+void drawVoiceAssistant();
 void drawBtScanner();
 void drawRpmTachometer();
 void drawTodoList();
@@ -300,12 +306,19 @@ void saveDateTimeDraft();
 void requestNtpSync();
 bool initializeBleepAudio();
 void playBleepTone(uint16_t frequency);
+bool initializeMax30102();
+void updateMax30102(unsigned long now);
+void updateFitnessSensors(unsigned long now);
+void refreshWeather();
+void finishWorkout();
+void toggleSleepTracking();
 void loadAppCatalog();
 void openAppCatalogScreen(AppState screen);
 void refreshAppCatalogFromNetwork();
 void installAppPackage(size_t packageIndex);
 void uninstallAppPackage(size_t packageIndex);
 void launchInstalledPackage(const String& appId);
+void launchMiniAppTarget(const String& target);
 void drawTypography(uint8_t size, uint16_t color, uint16_t background,
                     int x, int y, const char* text);
 bool loadSelectedFont();
@@ -370,6 +383,7 @@ static constexpr int APPEARANCE_COLOR_COUNT =
   sizeof(APPEARANCE_ACCENT_COLORS) / sizeof(APPEARANCE_ACCENT_COLORS[0]);
 static constexpr int WATCH_FACE_STYLE_COUNT =
   sizeof(WATCH_FACE_STYLE_NAMES) / sizeof(WATCH_FACE_STYLE_NAMES[0]);
+static constexpr int MENU_PAGE_COUNT = 10;
 
 uint16_t appearanceAccentColor() {
   return APPEARANCE_ACCENT_COLORS[appearanceColorIndex];
@@ -476,6 +490,59 @@ BLECharacteristic phoneBleTxCharacteristic;
 BLECharacteristic phoneBleRxCharacteristic;
 volatile bool airMouseClientConnected = false;
 bool airMouseSensorReady = false;
+bool max30102Ready = false;
+bool accelerometerReady = false;
+bool sleepTrackingActive = false;
+bool workoutActive = false;
+uint32_t dailyStepCount = 0;
+uint32_t workoutStartSteps = 0;
+uint32_t lastWorkoutSteps = 0;
+uint32_t sleepRestMinutes = 0;
+uint32_t lastSleepRestMinutes = 0;
+uint32_t sleepDurationMinutes = 0;
+uint32_t lastSleepDurationMinutes = 0;
+uint32_t lastWorkoutDurationSeconds = 0;
+unsigned long lastFitnessSampleAt = 0;
+unsigned long lastStepAt = 0;
+unsigned long workoutStartedAt = 0;
+unsigned long sleepTrackingStartedAt = 0;
+unsigned long sleepMinuteStartedAt = 0;
+unsigned long sleepMotionEvents = 0;
+unsigned long lastSleepPersistAt = 0;
+unsigned long lastMax30102SampleAt = 0;
+unsigned long lastWeatherAttemptAt = 0;
+unsigned long weatherLastUpdateEpoch = 0;
+float accelerationBaseline = 1.0f;
+float previousAccelerationDelta = 0.0f;
+float weatherTemperature = 0.0f;
+float weatherFeelsLike = 0.0f;
+float weatherWindSpeed = 0.0f;
+int weatherHumidity = 0;
+int weatherCode = -1;
+bool weatherHasData = false;
+bool weatherFromGps = false;
+uint32_t workoutElapsedSeconds = 0;
+String stepDateKey;
+String weatherStatus = "Aguardando atualizacao";
+String tunerStatus = "Conecte o Companion";
+String voiceAssistantStatus = "Aguardando acao";
+int tunerFrequencyHz = 0;
+int tunerCents = 0;
+String tunerNote = "--";
+static constexpr uint8_t MAX30102_ADDRESS = 0x57;
+static constexpr size_t MAX30102_WINDOW_SIZE = 100;
+uint32_t max30102RedWindow[MAX30102_WINDOW_SIZE] = {};
+uint32_t max30102IrWindow[MAX30102_WINDOW_SIZE] = {};
+size_t max30102WindowIndex = 0;
+size_t max30102WindowCount = 0;
+uint32_t max30102PreviousSample = 0;
+uint32_t max30102PreviousPreviousSample = 0;
+float max30102IrBaseline = 0.0f;
+unsigned long max30102LastPeakAt = 0;
+int measuredHeartRate = 0;
+int estimatedSpO2 = 0;
+bool max30102FingerPresent = false;
+String max30102Status = "Sensor MAX30102 nao detectado";
 bool airMouseEnabled = false;
 float airMouseSensitivity = 5.0f;
 float airMouseRemainderX = 0.0f;
@@ -648,6 +715,15 @@ int effectiveScreenBrightness() {
   return brightness;
 }
 
+if (!screenIsOff && currentScreen == STATE_WEATHER &&
+    WiFi.status() == WL_CONNECTED &&
+    (lastWeatherAttemptAt == 0 ||
+     now - lastWeatherAttemptAt >= 1800000UL)) {
+  lastWeatherAttemptAt = now;
+  refreshWeather();
+  needsRedraw = true;
+}
+
 void applyScreenBrightness() {
   displayPanel->setBrightness(effectiveScreenBrightness());
 }
@@ -667,6 +743,363 @@ bool ensureTlsTime() {
 
 void configureTrustedTls(WiFiClientSecure& client) {
   client.useBuiltinCACertBundle();
+}
+
+bool writeMax30102Register(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(MAX30102_ADDRESS);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool readMax30102Register(uint8_t reg, uint8_t& value) {
+  Wire.beginTransmission(MAX30102_ADDRESS);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 ||
+      Wire.requestFrom(MAX30102_ADDRESS, static_cast<uint8_t>(1)) != 1) {
+    return false;
+  }
+  value = Wire.read();
+  return true;
+}
+
+bool initializeMax30102() {
+  uint8_t partId = 0;
+  if (!readMax30102Register(0xFF, partId) || partId != 0x15) {
+    max30102Status = "MAX30102 ausente (I2C 0x57)";
+    Serial.println("Cardio: MAX30102 nao detectado no I2C 0x57.");
+    return false;
+  }
+  if (!writeMax30102Register(0x09, 0x40)) {
+    max30102Status = "Falha ao reiniciar MAX30102";
+    return false;
+  }
+  delay(100);
+  bool configured =
+    writeMax30102Register(0x04, 0x00) &&
+    writeMax30102Register(0x05, 0x00) &&
+    writeMax30102Register(0x06, 0x00) &&
+    writeMax30102Register(0x08, 0x5F) &&
+    writeMax30102Register(0x09, 0x03) &&
+    writeMax30102Register(0x0A, 0x27) &&
+    writeMax30102Register(0x0C, 0x24) &&
+    writeMax30102Register(0x0D, 0x24);
+  max30102Status = configured ? "Coloque o dedo no sensor"
+                              : "Falha ao configurar MAX30102";
+  if (!configured) {
+    Serial.println("Cardio: falha ao configurar o MAX30102.");
+  }
+  return configured;
+}
+
+void updateMax30102(unsigned long now) {
+  if (!max30102Ready || now - lastMax30102SampleAt < 5UL) return;
+  uint8_t writePointer = 0;
+  uint8_t readPointer = 0;
+  if (!readMax30102Register(0x04, writePointer) ||
+      !readMax30102Register(0x06, readPointer)) {
+    max30102Status = "Falha de comunicacao I2C";
+    return;
+  }
+  uint8_t samplesAvailable =
+    static_cast<uint8_t>((writePointer - readPointer) & 0x1F);
+  if (samplesAvailable == 0) return;
+
+  uint8_t sample[6];
+  while (samplesAvailable-- > 0) {
+    Wire.beginTransmission(MAX30102_ADDRESS);
+    Wire.write(0x07);
+    if (Wire.endTransmission(false) != 0 ||
+        Wire.requestFrom(MAX30102_ADDRESS, static_cast<uint8_t>(6)) != 6) {
+      max30102Status = "Falha ao ler o sensor";
+      return;
+    }
+    for (uint8_t& value : sample) value = Wire.read();
+    uint32_t red = ((static_cast<uint32_t>(sample[0]) & 0x03) << 16) |
+                   (static_cast<uint32_t>(sample[1]) << 8) | sample[2];
+    uint32_t ir = ((static_cast<uint32_t>(sample[3]) & 0x03) << 16) |
+                  (static_cast<uint32_t>(sample[4]) << 8) | sample[5];
+    lastMax30102SampleAt = now;
+    max30102FingerPresent = ir >= 20000UL;
+    if (!max30102FingerPresent) {
+      max30102WindowCount = 0;
+      max30102WindowIndex = 0;
+      max30102IrBaseline = 0.0f;
+      max30102LastPeakAt = 0;
+      measuredHeartRate = 0;
+      estimatedSpO2 = 0;
+      max30102PreviousSample = 0;
+      max30102PreviousPreviousSample = 0;
+      max30102Status = "Coloque o dedo no sensor";
+      continue;
+    }
+
+    if (max30102IrBaseline == 0.0f) {
+      max30102IrBaseline = static_cast<float>(ir);
+    }
+    max30102IrBaseline +=
+      (static_cast<float>(ir) - max30102IrBaseline) * 0.02f;
+    float peakThreshold = max(250.0f, max30102IrBaseline * 0.003f);
+    if (max30102PreviousSample > max30102PreviousPreviousSample &&
+        max30102PreviousSample >= ir &&
+        static_cast<float>(max30102PreviousSample) >
+          max30102IrBaseline + peakThreshold) {
+      unsigned long peakAt = now;
+      if (max30102LastPeakAt != 0) {
+        unsigned long interval = peakAt - max30102LastPeakAt;
+        if (interval >= 300UL && interval <= 1500UL) {
+          measuredHeartRate = static_cast<int>(60000UL / interval);
+        }
+      }
+      max30102LastPeakAt = peakAt;
+    }
+    max30102PreviousPreviousSample = max30102PreviousSample;
+    max30102PreviousSample = ir;
+    max30102RedWindow[max30102WindowIndex] = red;
+    max30102IrWindow[max30102WindowIndex] = ir;
+    max30102WindowIndex =
+      (max30102WindowIndex + 1) % MAX30102_WINDOW_SIZE;
+    if (max30102WindowCount < MAX30102_WINDOW_SIZE) ++max30102WindowCount;
+    if (max30102WindowCount == MAX30102_WINDOW_SIZE) {
+      uint32_t redMin = UINT32_MAX;
+      uint32_t redMax = 0;
+      uint32_t irMin = UINT32_MAX;
+      uint32_t irMax = 0;
+      uint64_t redTotal = 0;
+      uint64_t irTotal = 0;
+      for (size_t i = 0; i < MAX30102_WINDOW_SIZE; ++i) {
+        redMin = min(redMin, max30102RedWindow[i]);
+        redMax = max(redMax, max30102RedWindow[i]);
+        irMin = min(irMin, max30102IrWindow[i]);
+        irMax = max(irMax, max30102IrWindow[i]);
+        redTotal += max30102RedWindow[i];
+        irTotal += max30102IrWindow[i];
+      }
+      uint32_t redDc = static_cast<uint32_t>(
+        redTotal / MAX30102_WINDOW_SIZE);
+      uint32_t irDc = static_cast<uint32_t>(
+        irTotal / MAX30102_WINDOW_SIZE);
+      uint32_t redAc = redMax - redMin;
+      uint32_t irAc = irMax - irMin;
+      if (redDc > 0 && irDc > 0 && irAc > 0) {
+        float ratio = (static_cast<float>(redAc) * irDc) /
+                      (static_cast<float>(redDc) * irAc);
+        float estimate = 110.0f - 25.0f * ratio;
+        if (ratio >= 0.4f && ratio <= 2.0f &&
+            estimate >= 70.0f && estimate <= 100.0f) {
+          estimatedSpO2 = static_cast<int>(estimate + 0.5f);
+        }
+      }
+      max30102Status = "Estimativa experimental (nao medica)";
+    } else {
+      max30102Status = "Medindo; mantenha o dedo parado";
+    }
+  }
+  if (max30102LastPeakAt != 0 && now - max30102LastPeakAt > 3000UL) {
+    measuredHeartRate = 0;
+  }
+}
+
+String currentDateKey() {
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo, 0)) return "";
+  char date[9];
+  strftime(date, sizeof(date), "%Y%m%d", &timeinfo);
+  return String(date);
+}
+
+void updateFitnessSensors(unsigned long now) {
+  if (!accelerometerReady || now - lastFitnessSampleAt < 40UL) return;
+  lastFitnessSampleAt = now;
+  float x;
+  float y;
+  float z;
+  if (!airMouseImu.getAccelerometer(x, y, z)) return;
+  float magnitude = sqrtf(x * x + y * y + z * z);
+  accelerationBaseline += (magnitude - accelerationBaseline) * 0.02f;
+  float delta = magnitude - accelerationBaseline;
+  bool moving = fabsf(delta) > 0.12f;
+  if (sleepTrackingActive && moving) ++sleepMotionEvents;
+
+  if (delta > 0.18f && previousAccelerationDelta <= 0.18f &&
+      now - lastStepAt >= 280UL) {
+    ++dailyStepCount;
+    lastStepAt = now;
+    if (dailyStepCount % 10 == 0) {
+      String dateKey = currentDateKey();
+      if (!dateKey.isEmpty()) {
+        stepDateKey = dateKey;
+        preferences.putString("step_date", stepDateKey);
+      }
+      preferences.putUInt("steps", dailyStepCount);
+    }
+    if (currentScreen == STATE_STEP_COUNTER ||
+        currentScreen == STATE_WORKOUT) {
+      needsRedraw = true;
+    }
+  }
+  if (delta < 0.02f) stepPeakArmed = true;
+  previousAccelerationDelta = delta;
+
+  if (sleepTrackingActive) {
+    sleepDurationMinutes = (now - sleepTrackingStartedAt) / 60000UL;
+    if (sleepMinuteStartedAt == 0) sleepMinuteStartedAt = now;
+    if (now - sleepMinuteStartedAt >= 60000UL) {
+      if (sleepMotionEvents < 8) ++sleepRestMinutes;
+      sleepMotionEvents = 0;
+      sleepMinuteStartedAt = now;
+      lastSleepRestMinutes = sleepRestMinutes;
+      if (now - lastSleepPersistAt >= 300000UL) {
+        preferences.putUInt("sleep_rest", sleepRestMinutes);
+        preferences.putUInt("sleep_total", sleepDurationMinutes);
+        lastSleepPersistAt = now;
+      }
+      if (currentScreen == STATE_SLEEP_MONITOR) needsRedraw = true;
+    }
+  }
+  if (workoutActive) {
+    workoutElapsedSeconds = (now - workoutStartedAt) / 1000UL;
+  }
+
+  String dateKey = currentDateKey();
+  if (!dateKey.isEmpty() && !stepDateKey.isEmpty() &&
+      dateKey != stepDateKey) {
+    dailyStepCount = 0;
+    stepDateKey = dateKey;
+    preferences.putString("step_date", stepDateKey);
+    preferences.putUInt("steps", dailyStepCount);
+  } else if (!dateKey.isEmpty() && stepDateKey.isEmpty()) {
+    stepDateKey = dateKey;
+    preferences.putString("step_date", stepDateKey);
+  }
+}
+
+void toggleSleepTracking() {
+  sleepTrackingActive = !sleepTrackingActive;
+  sleepMinuteStartedAt = millis();
+  sleepMotionEvents = 0;
+  lastSleepPersistAt = millis();
+  if (sleepTrackingActive) {
+    sleepRestMinutes = 0;
+    sleepDurationMinutes = 0;
+    sleepTrackingStartedAt = millis();
+  } else {
+    lastSleepRestMinutes = sleepRestMinutes;
+    lastSleepDurationMinutes = sleepDurationMinutes;
+    preferences.putUInt("sleep_rest", lastSleepRestMinutes);
+    preferences.putUInt("sleep_total", lastSleepDurationMinutes);
+  }
+  needsRedraw = true;
+}
+
+void finishWorkout() {
+  if (!workoutActive) return;
+  workoutElapsedSeconds = (millis() - workoutStartedAt) / 1000UL;
+  lastWorkoutSteps = dailyStepCount - workoutStartSteps;
+  lastWorkoutDurationSeconds = workoutElapsedSeconds;
+  preferences.putUInt("last_workout", lastWorkoutSteps);
+  preferences.putUInt("workout_time", lastWorkoutDurationSeconds);
+  workoutActive = false;
+  needsRedraw = true;
+}
+
+const char* weatherDescription(int code) {
+  if (code == 0) return "Ceu limpo";
+  if (code <= 3) return "Nublado";
+  if (code == 45 || code == 48) return "Nevoeiro";
+  if (code >= 51 && code <= 57) return "Garoa";
+  if (code >= 61 && code <= 67) return "Chuva";
+  if (code >= 71 && code <= 77) return "Neve";
+  if (code >= 80 && code <= 82) return "Pancadas";
+  if (code >= 85 && code <= 86) return "Neve";
+  if (code >= 95) return "Trovoada";
+  return "Condicao variavel";
+}
+
+void refreshWeather() {
+  if (WiFi.status() != WL_CONNECTED) {
+    weatherStatus = weatherHasData ? "Offline: exibindo cache"
+                                   : "Conecte o Wi-Fi";
+    return;
+  }
+  if (!ensureTlsTime()) {
+    weatherStatus = weatherHasData ? "Hora invalida: exibindo cache"
+                                   : "Falha ao sincronizar hora";
+    return;
+  }
+
+  bool useGps = gpsFix && gpsLastFixMillis != 0 &&
+                millis() - gpsLastFixMillis <= 10000UL;
+  String latitude = useGps ? gpsLatitude : "-23.5505";
+  String longitude = useGps ? gpsLongitude : "-46.6333";
+  String url = "https://api.open-meteo.com/v1/forecast?latitude=";
+  url += latitude;
+  url += "&longitude=";
+  url += longitude;
+  url += "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto";
+
+  WiFiClientSecure secureClient;
+  configureTrustedTls(secureClient);
+  secureClient.setTimeout(8000);
+  HTTPClient http;
+  http.setTimeout(8000);
+  if (!http.begin(secureClient, url)) {
+    weatherStatus = weatherHasData ? "Falha de rede: exibindo cache"
+                                   : "Falha ao abrir servico de clima";
+    return;
+  }
+  http.addHeader("User-Agent", "Smartwatch-OS");
+  int responseCode = http.GET();
+  if (responseCode != HTTP_CODE_OK) {
+    http.end();
+    weatherStatus = weatherHasData ? "Clima indisponivel: cache local"
+                                   : "Servico de clima indisponivel";
+    return;
+  }
+  String payload = http.getString();
+  http.end();
+  if (payload.isEmpty() || payload.length() > 8192) {
+    weatherStatus = weatherHasData ? "Resposta invalida: exibindo cache"
+                                   : "Resposta de clima invalida";
+    return;
+  }
+  JsonDocument document;
+  DeserializationError error = deserializeJson(document, payload);
+  JsonObject current = document["current"].as<JsonObject>();
+  if (error || current.isNull()) {
+    weatherStatus = weatherHasData ? "Resposta invalida: exibindo cache"
+                                   : "Resposta de clima invalida";
+    return;
+  }
+
+  float temperature = current["temperature_2m"].as<float>();
+  float feelsLike = current["apparent_temperature"].as<float>();
+  float wind = current["wind_speed_10m"].as<float>();
+  int humidity = current["relative_humidity_2m"].as<int>();
+  int code = current["weather_code"].as<int>();
+  if (!isfinite(temperature) || !isfinite(feelsLike) ||
+      !isfinite(wind) || humidity < 0 || humidity > 100 ||
+      code < 0 || code > 99) {
+    weatherStatus = weatherHasData ? "Dados invalidos: exibindo cache"
+                                   : "Dados meteorologicos invalidos";
+    return;
+  }
+
+  weatherTemperature = temperature;
+  weatherFeelsLike = feelsLike;
+  weatherWindSpeed = wind;
+  weatherHumidity = humidity;
+  weatherCode = code;
+  weatherFromGps = useGps;
+  weatherHasData = true;
+  weatherLastUpdateEpoch = static_cast<unsigned long>(time(nullptr));
+  weatherStatus = useGps ? "Atualizado via GPS" : "Atualizado (Sao Paulo)";
+  preferences.putFloat("weather_temp", weatherTemperature);
+  preferences.putFloat("weather_feels", weatherFeelsLike);
+  preferences.putFloat("weather_wind", weatherWindSpeed);
+  preferences.putInt("weather_humidity", weatherHumidity);
+  preferences.putInt("weather_code", weatherCode);
+  preferences.putULong("weather_updated", weatherLastUpdateEpoch);
 }
 
 void reportAppDownloadProgress(const char* label, size_t current,
@@ -1148,6 +1581,9 @@ void renderCurrentScreen() {
     case STATE_REAL_COMPASS: drawRealCompass(); break;
     case STATE_BLE_MEDIA_CTRL: drawBleMediaCtrl(); break;
     case STATE_HEARTRATE_SPO2: drawHeartRateSpO2(); break;
+    case STATE_SLEEP_MONITOR: drawSleepMonitor(); break;
+    case STATE_WORKOUT: drawWorkout(); break;
+    case STATE_VOICE_ASSISTANT: drawVoiceAssistant(); break;
     case STATE_GPS_TRACKER: drawGpsTracker(); break;
     case STATE_AIR_MOUSE: drawAirMouse(); break;
     case STATE_BLE_NOTIFICATIONS: drawBleNotifications(); break;
@@ -1198,6 +1634,8 @@ void loop() {
   processPhoneBleInput();
   handleTouchCST816T();
   updateAirMouse(now);
+  updateFitnessSensors(now);
+  updateMax30102(now);
 
   // Timeout de tela sem bloquear o loop
   if (!screenIsOff && (now - lastActivityTime > (unsigned long)(screenTimeoutSeconds * 1000UL))) {
@@ -1345,12 +1783,18 @@ void loop() {
   if (!screenIsOff && (now - lastPeriodicUpdate >= 1000UL)) {
     lastPeriodicUpdate = now;
     if (currentScreen == STATE_GPS_VIEWER ||
-        currentScreen == STATE_GPS_TRACKER) {
+        currentScreen == STATE_GPS_TRACKER ||
+        currentScreen == STATE_WEATHER || workoutActive) {
       updateGpsReceiver();
       needsRedraw = true;
     }
     if (currentScreen == STATE_STOPWATCH || currentScreen == STATE_STEP_COUNTER || currentScreen == STATE_COMPASS ||
-        currentScreen == STATE_WATCH_FACE) {
+        currentScreen == STATE_WATCH_FACE ||
+        currentScreen == STATE_HEARTRATE_SPO2 ||
+        currentScreen == STATE_SLEEP_MONITOR ||
+        currentScreen == STATE_WORKOUT ||
+        currentScreen == STATE_INSTRUMENT_TUNER ||
+        currentScreen == STATE_VOICE_ASSISTANT) {
       needsRedraw = true;
     }
     if (currentScreen == STATE_AIR_MOUSE) {
@@ -1400,6 +1844,20 @@ void setup() {
   game2048BestScore = max(
     0, static_cast<int>(preferences.getInt("2048_best", 0)));
   loadTamagotchi();
+  dailyStepCount = preferences.getUInt("steps", 0);
+  stepDateKey = preferences.getString("step_date", "");
+  lastWorkoutSteps = preferences.getUInt("last_workout", 0);
+  lastSleepRestMinutes = preferences.getUInt("sleep_rest", 0);
+  lastSleepDurationMinutes = preferences.getUInt("sleep_total", 0);
+  lastWorkoutDurationSeconds = preferences.getUInt("workout_time", 0);
+  weatherTemperature = preferences.getFloat("weather_temp", 0.0f);
+  weatherFeelsLike = preferences.getFloat("weather_feels", 0.0f);
+  weatherWindSpeed = preferences.getFloat("weather_wind", 0.0f);
+  weatherHumidity = preferences.getInt("weather_humidity", 0);
+  weatherCode = preferences.getInt("weather_code", -1);
+  weatherLastUpdateEpoch = preferences.getULong("weather_updated", 0);
+  weatherHasData = weatherCode >= 0;
+  weatherStatus = weatherHasData ? "Cache local" : "Sem dados de clima";
   bluetoothEnabled = preferences.getBool("bluetooth", true);
   userName = preferences.getString("username", "");
   nameInput = userName;
@@ -1446,6 +1904,7 @@ void setup() {
     Serial.println("Falha ao inicializar o barramento I2C.");
   }
   airMouseSensorReady = initializeAirMouseSensor();
+  max30102Ready = initializeMax30102();
   gpsLine.reserve(96);
   gpsSerial.begin(9600, SERIAL_8N1, 44, 43);
   gpsServiceStarted = true;
@@ -2023,9 +2482,10 @@ void drawStatusBar() {
                    menuPage == 4 ? "Jogos" :
                    menuPage == 5 ? "Air Mouse" :
                    menuPage == 6 ? "Celular" :
-                   menuPage == 7 ? "Extras" : "Sistema");
+                   menuPage == 7 ? "Extras" :
+                   menuPage == 8 ? "Sistema" : "Saude e Voz");
 
-    static const char* const labels[49] = {
+    static const char* const labels[52] = {
       "Midia", "Galeria", "Clima",
       "Saude", "Passos", "Alarme",
       "Timer", "Ajustes", "Sobre",
@@ -2041,7 +2501,8 @@ void drawStatusBar() {
       "Snake", "2048", "Tamagochi", "Air Mouse",
       "Agenda", "Notificacoes",
       "Dado", "Breakout", "Senhas",
-      "GPIO", "Tarefas", "Servicos", "Placa"
+      "GPIO", "Tarefas", "Servicos", "Placa",
+      "Sono", "Treino", "Assistente"
     };
     static const uint16_t colors[49] = {
       0x015F, 0x211F, 0x04E0,
@@ -2059,21 +2520,24 @@ void drawStatusBar() {
       0x07E0, 0xFDA0, 0xF81F, 0x07FF,
       0x051F, 0x07FF,
       0xFDA0, 0xF800, 0x07E0,
-      0x07FF, 0xFD20, 0x07E0, 0xA155
+      0x07FF, 0xFD20, 0x07E0, 0xA155,
+      0x051F, 0x07E0, 0xF81F
     };
 
     int itemCount = menuPage == 4 ? 3 :
                     menuPage == 5 ? 1 :
                     menuPage == 6 ? 2 :
                     menuPage == 7 ? 3 :
+                    menuPage == 9 ? 3 :
                     menuPage == 8 ? 4 : 9;
     for (int i = 0; i < itemCount; i++) {
       int item = menuPage == 5 ? 39 :
                  menuPage == 6 ? 40 + i :
                  menuPage == 7 ? 42 + i :
+                 menuPage == 9 ? 49 + i :
                  menuPage == 8 ? 45 + i : menuPage * 9 + i;
       int col = menuPage == 5 ? 1 :
-                menuPage == 6 || menuPage == 7 ? i :
+                menuPage == 6 || menuPage == 7 || menuPage == 9 ? i :
                 menuPage == 8 ? i % 2 : i % 3;
       int row = menuPage == 8 ? i / 2 : menuPage >= 4 ? 1 : i / 3;
       int x = menuPage == 8 ? 82 + col * 134 : 20 + col * 128;
@@ -2099,15 +2563,15 @@ void drawStatusBar() {
       lcd.print(labels[item]);
     }
 
-    lcd.drawRoundRect(125, 451, 264, 32, 16, 0x2104);
-    for (int page = 0; page < 9; ++page) {
-      int tabX = 130 + page * 28;
+    lcd.drawRoundRect(125, 451, 250, 32, 16, 0x2104);
+    for (int page = 0; page < MENU_PAGE_COUNT; ++page) {
+      int tabX = 130 + page * 24;
       bool active = menuPage == page;
       if (active) {
-        lcd.fillRoundRect(tabX, 454, 27, 26, 7, 0x2104);
-        lcd.drawRoundRect(tabX, 454, 27, 26, 7, appearanceAccentColor());
+        lcd.fillRoundRect(tabX, 454, 23, 26, 7, 0x2104);
+        lcd.drawRoundRect(tabX, 454, 23, 26, 7, appearanceAccentColor());
       }
-      drawPageTabIcon(page, tabX + 13, 467,
+      drawPageTabIcon(page, tabX + 11, 467,
                       active ? appearanceAccentColor() : 0x7BEF);
     }
 
@@ -2321,18 +2785,37 @@ void drawStatusBar() {
   }
 
   void drawStepCounter() {
-    lcd.fillRect(40, 150, 330, 180, TFT_BLACK);
-    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(100, 80);
-    lcd.println("Passos (IMU I2C)");
+    lcd.setCursor(110, 50);
+    lcd.println("Passos de Hoje");
     lcd.setTextSize(4);
-    lcd.setCursor(140, 180);
-    lcd.println("9,124");
-    lcd.setTextSize(2);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(140, 260);
-    lcd.println("Meta: 10,000");
+    lcd.setCursor(120, 132);
+    lcd.print(dailyStepCount);
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(82, 205);
+    lcd.print("Meta: 10.000 | Distancia estimada: ");
+    lcd.print(dailyStepCount * 0.72f / 1000.0f, 2);
+    lcd.print(" km");
+    lcd.setCursor(60, 242);
+    lcd.setTextColor(accelerometerReady ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    lcd.println(accelerometerReady ? "Acelerometro QMI8658 ativo"
+                                   : "IMU indisponivel; sem contagem real");
+    lcd.fillRoundRect(42, 300, 326, 58, 12, 0x1082);
+    lcd.drawRoundRect(42, 300, 326, 58, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(130, 324);
+    lcd.print("ABRIR TREINO");
+    lcd.fillRoundRect(42, 373, 326, 58, 12, 0x1082);
+    lcd.drawRoundRect(42, 373, 326, 58, 12, TFT_BLUE);
+    lcd.setCursor(121, 397);
+    lcd.print("MONITORAR SONO");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(158, 480);
+    lcd.print("Toque abaixo para voltar");
   }
 
   void drawTimer() {
@@ -4852,19 +5335,61 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(110, 40);
-    lcd.println("Previsao do Tempo");
+    lcd.setCursor(110, 38);
+    lcd.println("Clima Atual");
 
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(60, 130);
-    lcd.println("Local: Sao Paulo, SP");
-    lcd.setCursor(60, 170);
-    lcd.println("Condicao: Ensolarado / Parcial");
-    lcd.setCursor(60, 210);
-    lcd.println("Temperatura: 26 C");
-    lcd.setCursor(60, 250);
-    lcd.println("Umidade: 58% | Vento: 12 km/h");
+    lcd.setCursor(52, 94);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.print(weatherFromGps ? "Local: coordenadas do GPS"
+                             : "Local: Sao Paulo (fallback)");
+    if (weatherHasData) {
+      lcd.setTextSize(4);
+      lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+      lcd.setCursor(112, 145);
+      lcd.print(weatherTemperature, 1);
+      lcd.print(" C");
+      lcd.setTextSize(1);
+      lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+      lcd.setCursor(74, 225);
+      lcd.print(weatherDescription(weatherCode));
+      lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+      lcd.setCursor(55, 267);
+      lcd.print("Sensacao: ");
+      lcd.print(weatherFeelsLike, 1);
+      lcd.print(" C | Umidade: ");
+      lcd.print(weatherHumidity);
+      lcd.print("%");
+      lcd.setCursor(55, 295);
+      lcd.print("Vento: ");
+      lcd.print(weatherWindSpeed, 1);
+      lcd.print(" km/h");
+      if (weatherLastUpdateEpoch > 0) {
+        time_t updated = static_cast<time_t>(weatherLastUpdateEpoch);
+        struct tm* updatedTime = localtime(&updated);
+        if (updatedTime) {
+          char timeLabel[20];
+          strftime(timeLabel, sizeof(timeLabel), "%d/%m %H:%M", updatedTime);
+          lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+          lcd.setCursor(55, 327);
+          lcd.print("Atualizado: ");
+          lcd.print(timeLabel);
+        }
+      }
+    } else {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(70, 200);
+      lcd.print("Sem dados meteorologicos salvos.");
+    }
+    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+    lcd.setCursor(52, 390);
+    lcd.print(weatherStatus);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(45, 425);
+    lcd.print("Toque para atualizar | Open-Meteo");
+    lcd.setCursor(158, 480);
+    lcd.print("Toque abaixo para voltar");
   }
 
   void drawFlashlight() {
@@ -5095,17 +5620,34 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.println("Cardio & SpO2");
 
     lcd.setTextSize(3);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(80, 130);
-    lcd.println("BPM: 78");
-
-    lcd.setCursor(80, 190);
-    lcd.println("SpO2: 98%");
-
+    lcd.setTextColor(max30102FingerPresent && measuredHeartRate > 0
+                       ? TFT_WHITE : TFT_DARKGREY, TFT_BLACK);
+    lcd.setCursor(78, 130);
+    lcd.print("BPM: ");
+    if (max30102FingerPresent && measuredHeartRate > 0) {
+      lcd.print(measuredHeartRate);
+    } else {
+      lcd.print("--");
+    }
+    lcd.setCursor(78, 190);
+    lcd.print("SpO2: ");
+    if (max30102FingerPresent && estimatedSpO2 > 0) {
+      lcd.print(estimatedSpO2);
+      lcd.print("%");
+    } else {
+      lcd.print("--");
+    }
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
+    lcd.setTextColor(max30102Ready ? TFT_YELLOW : TFT_ORANGE, TFT_BLACK);
     lcd.setCursor(80, 260);
-    lcd.println("Sensor MAX30102 / Simulado OK");
+    lcd.println(max30102Status);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(43, 293);
+    lcd.println("Leitura experimental; nao e dispositivo medico.");
+    lcd.setCursor(55, 320);
+    lcd.println("Requer MAX30102 externo em I2C 0x57.");
+    lcd.setCursor(158, 480);
+    lcd.print("Toque abaixo para voltar");
   }
 
   void drawGpsTracker() {
@@ -5208,16 +5750,27 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       Serial.println("Air Mouse: QMI8658 nao encontrado no endereco 0x6B.");
       return false;
     }
-    if (airMouseImu.configGyroscope(
+    accelerometerReady =
+      airMouseImu.configAccelerometer(
+        SensorQMI8658::ACC_RANGE_4G,
+        SensorQMI8658::ACC_ODR_125Hz,
+        SensorQMI8658::LPF_MODE_0) &&
+      airMouseImu.enableAccelerometer();
+    bool gyroscopeReady = airMouseImu.configGyroscope(
           SensorQMI8658::GYR_RANGE_256DPS,
           SensorQMI8658::GYR_ODR_224_2Hz,
-          SensorQMI8658::LPF_MODE_0) != 0 ||
-        !airMouseImu.enableGyroscope()) {
-      Serial.println("Air Mouse: falha ao configurar o giroscopio QMI8658.");
-      return false;
+          SensorQMI8658::LPF_MODE_0) != 0
+      ? false
+      : airMouseImu.enableGyroscope();
+    if (!accelerometerReady) {
+      Serial.println("Fitness: falha ao configurar o acelerometro QMI8658.");
     }
-    Serial.println("Air Mouse: giroscopio QMI8658 pronto.");
-    return true;
+    if (!gyroscopeReady) {
+      Serial.println("Air Mouse: falha ao configurar o giroscopio QMI8658.");
+    } else {
+      Serial.println("Air Mouse: giroscopio QMI8658 pronto.");
+    }
+    return gyroscopeReady;
   }
 
   void sendAirMouseReport(uint8_t buttons, int8_t x, int8_t y, int8_t wheel) {
@@ -5315,6 +5868,38 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         phoneCalendarEvents[phoneCalendarEventCount].title =
           decodePhoneField(line.substring(separator + 1));
         ++phoneCalendarEventCount;
+      } else if (line.startsWith("VOICE|OPEN|")) {
+        String target = line.substring(11);
+        if (target == "WEATHER") setScreen(STATE_WEATHER);
+        else if (target == "STEPS") setScreen(STATE_STEP_COUNTER);
+        else if (target == "HEALTH") setScreen(STATE_HEARTRATE_SPO2);
+        else if (target == "SLEEP") setScreen(STATE_SLEEP_MONITOR);
+        else if (target == "TUNER") setScreen(STATE_INSTRUMENT_TUNER);
+        else continue;
+        voiceAssistantStatus = "Comando recebido do celular.";
+        needsRedraw = true;
+      } else if (line == "TUNE|STOP") {
+        tunerFrequencyHz = 0;
+        tunerNote = "--";
+        tunerStatus = "Afinador parado";
+        needsRedraw = true;
+      } else if (line.startsWith("TUNE|")) {
+        int frequencyEnd = line.indexOf('|', 5);
+        int noteEnd = frequencyEnd < 0 ? -1
+                                       : line.indexOf('|', frequencyEnd + 1);
+        if (frequencyEnd <= 5 || noteEnd <= frequencyEnd + 1) continue;
+        int frequency = line.substring(5, frequencyEnd).toInt();
+        int cents = line.substring(noteEnd + 1).toInt();
+        String note = line.substring(frequencyEnd + 1, noteEnd);
+        if (frequency < 50 || frequency > 1200 ||
+            note.length() > 3 || cents < -100 || cents > 100) {
+          continue;
+        }
+        tunerFrequencyHz = frequency;
+        tunerNote = note;
+        tunerCents = cents;
+        tunerStatus = "Microfone do celular";
+        needsRedraw = true;
       } else if (line.startsWith("NOTIF|")) {
         int appEnd = line.indexOf('|', 6);
         int titleEnd = appEnd < 0 ? -1 : line.indexOf('|', appEnd + 1);
@@ -5605,7 +6190,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         description.length() > 64) {
       return false;
     }
-    if (kind == "card") {
+    if (kind == "card" || kind == "miniapp") {
       if (!manifest["title"].is<const char*>() ||
           !manifest["lines"].is<JsonArray>()) {
         return false;
@@ -5620,6 +6205,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
             String(line.as<const char*>()).length() > 48) {
           return false;
         }
+      }
+      if (kind == "miniapp") {
+        String target = manifest["target"] | "";
+        return target == "weather" || target == "steps" ||
+               target == "health" || target == "sleep" ||
+               target == "workout" || target == "voice" ||
+               target == "tuner";
       }
       return true;
     }
@@ -6199,6 +6791,28 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     setScreen(STATE_INSTALLED_PACKAGE);
   }
 
+  void launchMiniAppTarget(const String& target) {
+    if (target == "weather") {
+      setScreen(STATE_WEATHER);
+    } else if (target == "steps") {
+      setScreen(STATE_STEP_COUNTER);
+    } else if (target == "health") {
+      setScreen(STATE_HEARTRATE_SPO2);
+    } else if (target == "sleep") {
+      setScreen(STATE_SLEEP_MONITOR);
+    } else if (target == "workout") {
+      workoutStartedAt = millis();
+      workoutStartSteps = dailyStepCount;
+      workoutElapsedSeconds = 0;
+      workoutActive = true;
+      setScreen(STATE_WORKOUT);
+    } else if (target == "voice") {
+      setScreen(STATE_VOICE_ASSISTANT);
+    } else if (target == "tuner") {
+      setScreen(STATE_INSTRUMENT_TUNER);
+    }
+  }
+
   void updateGpsReceiver() {
     while (gpsSerial.available() > 0) {
       char value = static_cast<char>(gpsSerial.read());
@@ -6477,6 +7091,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       if (entry.kind == "theme") lcd.print("TEMA | ");
       else if (entry.kind == "font") lcd.print("FONTE | ");
       else if (entry.kind == "builtin") lcd.print("APP NATIVO | ");
+      else if (entry.kind == "miniapp") lcd.print("MINI APP | ");
       else lcd.print("CARTAO | ");
       lcd.print(entry.description);
       lcd.setTextColor(entry.installed ? TFT_GREEN : appearanceAccentColor(), 0x1082);
@@ -6565,6 +7180,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       if (appPackages[i].kind == "theme") lcd.print("TEMA | ");
       else if (appPackages[i].kind == "font") lcd.print("FONTE | ");
       else if (appPackages[i].kind == "builtin") lcd.print("APP NATIVO | ");
+      else if (appPackages[i].kind == "miniapp") lcd.print("MINI APP | ");
       else lcd.print("CARTAO | ");
       lcd.print("v");
       lcd.print(appPackages[i].version);
@@ -6600,6 +7216,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
   }
 
   void drawInstalledPackage() {
+    lcd.fillScreen(TFT_BLACK);
     String path = String("/apps/installed/") + selectedPackageId + ".json";
     File packageFile = LittleFS.open(path, "r");
     if (!packageFile || packageFile.size() > 2048) {
@@ -6612,8 +7229,9 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     JsonDocument manifest;
     DeserializationError error = deserializeJson(manifest, packageFile);
     packageFile.close();
+    String kind = manifest["kind"] | "";
     if (error || !validateAppManifest(manifest, selectedPackageId) ||
-        String(manifest["kind"] | "") != "card") {
+        (kind != "card" && kind != "miniapp")) {
       lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
       lcd.setCursor(45, 180);
       lcd.println("Este pacote nao e um app de conteudo");
@@ -6633,6 +7251,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       lcd.setCursor(42, y);
       lcd.println(line.as<const char*>());
       y += 42;
+    }
+    if (kind == "miniapp") {
+      lcd.fillRoundRect(42, 405, 326, 50, 12, 0x1082);
+      lcd.drawRoundRect(42, 405, 326, 50, 12, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(145, 426);
+      lcd.print("ABRIR RECURSO");
     }
   }
 
@@ -7085,19 +7710,24 @@ void drawNotesEditor() {
     lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(95, 40);
-    lcd.println("Assistente Voz");
-
-    // Icone de microfone simulado
-    lcd.fillCircle(205, 160, 40, TFT_DARKGREY);
-    lcd.fillCircle(205, 160, 25, TFT_MAGENTA);
-
+    lcd.setCursor(95, 46);
+    lcd.println("Comando de Voz");
+    lcd.fillRoundRect(40, 130, 330, 84, 16, 0x1082);
+    lcd.drawRoundRect(40, 130, 330, 84, 16, TFT_MAGENTA);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(96, 165);
+    lcd.println("SOLICITAR AO CELULAR");
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(110, 240);
-    lcd.println("Diga: 'Abrir Clima'");
-    lcd.setCursor(95, 270);
-    lcd.println("Ouvindo comando...");
+    lcd.setTextColor(phoneCompanionConnected ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(48, 250);
+    lcd.println(phoneCompanionConnected ? voiceAssistantStatus
+                                         : "Conecte o Companion Android.");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(55, 286);
+    lcd.println("Comandos: clima, passos, saude, sono, afinador.");
+    lcd.setCursor(158, 480);
+    lcd.println("Toque abaixo para voltar");
   }
 
   void drawWeatherRealtime() {
@@ -7167,22 +7797,85 @@ void drawNotesEditor() {
     lcd.setTextColor(TFT_BLUE, TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(105, 40);
-    lcd.println("Monitor de Sono");
-
+    lcd.println("Repouso / Sono");
+    uint32_t totalMinutes = sleepTrackingActive
+      ? static_cast<uint32_t>((millis() - sleepTrackingStartedAt) / 60000UL)
+      : lastSleepDurationMinutes;
+    uint32_t restingMinutes = sleepTrackingActive
+      ? sleepRestMinutes : lastSleepRestMinutes;
     lcd.setTextSize(1);
+    lcd.setTextColor(accelerometerReady ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    lcd.setCursor(45, 93);
+    lcd.println(accelerometerReady
+      ? "IMU ativo; estimativa baseada em movimento."
+      : "Acelerometro indisponivel; sem estimativa real.");
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(50, 120);
-    lcd.println("Tempo Total: 7h 42m");
-    lcd.setCursor(50, 160);
-    lcd.println("Sono Profundo: 2h 15m");
-    lcd.setCursor(50, 200);
-    lcd.println("Sono Leve: 4h 30m");
-    lcd.setCursor(50, 240);
-    lcd.println("REM: 57m");
+    lcd.setCursor(55, 145);
+    lcd.print("Sessao: ");
+    lcd.print(totalMinutes / 60);
+    lcd.print("h ");
+    lcd.print(totalMinutes % 60);
+    lcd.println("m");
+    lcd.setCursor(55, 190);
+    lcd.print("Minutos de baixo movimento: ");
+    lcd.print(restingMinutes);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(48, 250);
+    lcd.println("Nao distingue fases REM ou sono profundo.");
+    lcd.println("Use apenas como indicador aproximado.");
+    lcd.fillRoundRect(42, 330, 326, 64, 14, 0x1082);
+    lcd.drawRoundRect(42, 330, 326, 64, 14,
+                      sleepTrackingActive ? TFT_RED : TFT_BLUE);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(118, 357);
+    lcd.print(sleepTrackingActive ? "ENCERRAR SESSAO"
+                                  : "INICIAR ACOMPANHAMENTO");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(158, 480);
+    lcd.println("Toque abaixo para voltar");
+  }
 
+  void drawWorkout() {
+    lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(TFT_GREEN, TFT_BLACK);
-    lcd.setCursor(130, 300);
-    lcd.println("Qualidade: Boa (88%)");
+    lcd.setTextSize(2);
+    lcd.setCursor(125, 40);
+    lcd.println("Treino");
+    uint32_t elapsed = workoutActive
+      ? static_cast<uint32_t>((millis() - workoutStartedAt) / 1000UL)
+      : workoutElapsedSeconds;
+    uint32_t steps = workoutActive
+      ? dailyStepCount - workoutStartSteps : lastWorkoutSteps;
+    lcd.setTextSize(1);
+    lcd.setTextColor(accelerometerReady ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    lcd.setCursor(48, 92);
+    lcd.println(accelerometerReady
+      ? "Contagem via acelerometro QMI8658"
+      : "IMU indisponivel; treino sem contagem real");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(65, 145);
+    lcd.print("Duracao: ");
+    lcd.print(elapsed / 60);
+    lcd.print(":");
+    if (elapsed % 60 < 10) lcd.print("0");
+    lcd.print(elapsed % 60);
+    lcd.setCursor(65, 190);
+    lcd.print("Passos: ");
+    lcd.print(steps);
+    lcd.setCursor(65, 235);
+    lcd.print("Distancia estimada: ");
+    lcd.print(steps * 0.72f / 1000.0f, 2);
+    lcd.print(" km");
+    lcd.fillRoundRect(42, 320, 326, 64, 14, 0x1082);
+    lcd.drawRoundRect(42, 320, 326, 64, 14,
+                      workoutActive ? TFT_RED : TFT_GREEN);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(112, 347);
+    lcd.print(workoutActive ? "ENCERRAR TREINO"
+                            : "INICIAR CAMINHADA");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(158, 480);
+    lcd.println("Toque abaixo para voltar");
   }
 
   void drawSportMode() {
@@ -7223,17 +7916,40 @@ void drawNotesEditor() {
     lcd.println("Use + ou - pela Serial para ajustar");
   }
 
-  // Tela informativa: o afinador ainda não possui rotina de leitura de áudio implementada.
   void drawInstrumentTuner() {
     lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(55, 70);
+    lcd.setCursor(80, 42);
     lcd.println("Afinador Musical");
-    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+    lcd.fillRoundRect(42, 120, 326, 68, 14, 0x1082);
+    lcd.drawRoundRect(42, 120, 326, 68, 14,
+                      phoneCompanionConnected ? TFT_GREEN : TFT_ORANGE);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(109, 148);
+    lcd.println("ABRIR NO CELULAR");
+    lcd.setTextSize(3);
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(128, 230);
+    lcd.print(tunerNote);
     lcd.setTextSize(1);
-    lcd.setCursor(55, 180);
-    lcd.println("Modulo visual; entrada de audio pendente.");
+    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setCursor(85, 290);
+    if (tunerFrequencyHz > 0) {
+      lcd.print(tunerFrequencyHz);
+      lcd.print(" Hz | ");
+      lcd.print(tunerCents > 0 ? "+" : "");
+      lcd.print(tunerCents);
+      lcd.print(" cents");
+    } else {
+      lcd.print("Toque no celular e toque uma nota.");
+    }
+    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+    lcd.setCursor(55, 360);
+    lcd.println(tunerStatus);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(158, 480);
+    lcd.print("Toque abaixo para voltar");
   }
 
   // Driver do Touch Capacitivo CST816T / FT3168 via I2C (SDA=15, SCL=14) com suporte a Gestos/Toque nas Bolinhas
@@ -7423,6 +8139,108 @@ void drawNotesEditor() {
             return;
           }
           return;
+        }
+
+        if (currentScreen == STATE_STEP_COUNTER) {
+          if (gesture == 0x02 || touchY > 450) {
+            setScreen(STATE_MENU);
+          } else if (touchY >= 300 && touchY <= 358) {
+            workoutStartedAt = millis();
+            workoutStartSteps = dailyStepCount;
+            workoutElapsedSeconds = 0;
+            workoutActive = true;
+            setScreen(STATE_WORKOUT);
+          } else if (touchY >= 373 && touchY <= 431) {
+            setScreen(STATE_SLEEP_MONITOR);
+          }
+          return;
+        }
+        if (currentScreen == STATE_SLEEP_MONITOR) {
+          if (gesture == 0x02 || touchY > 450) {
+            setScreen(STATE_MENU);
+          } else if (touchY >= 330 && touchY <= 394) {
+            toggleSleepTracking();
+          }
+          return;
+        }
+        if (currentScreen == STATE_WORKOUT) {
+          if (gesture == 0x02 || touchY > 450) {
+            if (workoutActive) finishWorkout();
+            setScreen(STATE_MENU);
+          } else if (touchY >= 320 && touchY <= 384) {
+            if (workoutActive) {
+              finishWorkout();
+            } else {
+              workoutStartedAt = millis();
+              workoutStartSteps = dailyStepCount;
+              workoutElapsedSeconds = 0;
+              workoutActive = true;
+            }
+            needsRedraw = true;
+          }
+          return;
+        }
+        if (currentScreen == STATE_VOICE_ASSISTANT) {
+          if (gesture == 0x02 || touchY > 450) {
+            setScreen(STATE_MENU);
+          } else if (touchY >= 130 && touchY <= 214) {
+            if (phoneCompanionConnected) {
+              sendPhoneCompanionCommand("VOICE");
+              voiceAssistantStatus = "Abra o aviso no celular para falar.";
+            } else {
+              voiceAssistantStatus = "Companion desconectado.";
+            }
+            needsRedraw = true;
+          }
+          return;
+        }
+        if (currentScreen == STATE_INSTRUMENT_TUNER) {
+          if (gesture == 0x02 || touchY > 450) {
+            sendPhoneCompanionCommand("TUNER_STOP");
+            setScreen(STATE_MENU);
+          } else if (touchY >= 120 && touchY <= 188) {
+            if (phoneCompanionConnected) {
+              tunerStatus = "Toque no aviso do celular para iniciar.";
+              sendPhoneCompanionCommand("TUNER");
+            } else {
+              tunerStatus = "Companion desconectado.";
+            }
+            needsRedraw = true;
+          }
+          return;
+        }
+        if (currentScreen == STATE_WEATHER &&
+            touchY >= 390 && touchY <= 445) {
+          updateGpsReceiver();
+          lastWeatherAttemptAt = millis();
+          refreshWeather();
+          needsRedraw = true;
+          return;
+        }
+        if (currentScreen == STATE_INSTALLED_PACKAGE) {
+          if (gesture == 0x02 || touchY > 460) {
+            setScreen(STATE_INSTALLED_APPS);
+            return;
+          }
+          if (touchY >= 405 && touchY <= 455) {
+            String path = String("/apps/installed/") +
+                          selectedPackageId + ".json";
+            File packageFile = LittleFS.open(path, "r");
+            if (packageFile && packageFile.size() <= 2048) {
+              JsonDocument manifest;
+              DeserializationError error =
+                deserializeJson(manifest, packageFile);
+              packageFile.close();
+              if (!error &&
+                  validateAppManifest(manifest, selectedPackageId) &&
+                  String(manifest["kind"] | "") == "miniapp") {
+                launchMiniAppTarget(manifest["target"] | "");
+              }
+            } else if (packageFile) {
+              packageFile.close();
+            }
+            return;
+          }
         }
 
         if (currentScreen == STATE_APP_STORE &&
@@ -7805,7 +8623,7 @@ void drawNotesEditor() {
         // Navegacao principal pelas paginas do menu
         if (currentScreen == STATE_MENU) {
           if (gesture == 0x02) {
-            menuPage = menuPage < 8 ? menuPage + 1 : 0;
+            menuPage = menuPage < MENU_PAGE_COUNT - 1 ? menuPage + 1 : 0;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
@@ -7821,16 +8639,17 @@ void drawNotesEditor() {
             return;
           }
           if (touchY >= 451 && touchY <= 490 && touchX >= 382) {
-            menuPage = menuPage < 8 ? menuPage + 1 : 8;
+            menuPage = menuPage < MENU_PAGE_COUNT - 1
+              ? menuPage + 1 : MENU_PAGE_COUNT - 1;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
             return;
           }
           if (touchY >= 451 && touchY <= 490 &&
-              touchX >= 130 && touchX <= 381) {
-            int targetPage = (touchX - 130) / 28;
-            if (targetPage >= 0 && targetPage < 9 &&
+              touchX >= 130 && touchX <= 375) {
+            int targetPage = (touchX - 130) / 24;
+            if (targetPage >= 0 && targetPage < MENU_PAGE_COUNT &&
                 targetPage != menuPage) {
               menuPageAnimationDirection =
                 targetPage > menuPage ? -1 : 1;
@@ -7945,6 +8764,16 @@ void drawNotesEditor() {
               setScreen(STATE_SERVICE_MANAGER);
             } else if (menuPage == 8 && tile == 3) {
               setScreen(STATE_BOARD_VIEWER);
+            } else if (menuPage == 9 && tile == 0) {
+              setScreen(STATE_SLEEP_MONITOR);
+            } else if (menuPage == 9 && tile == 1) {
+              workoutStartedAt = millis();
+              workoutStartSteps = dailyStepCount;
+              workoutElapsedSeconds = 0;
+              workoutActive = true;
+              setScreen(STATE_WORKOUT);
+            } else if (menuPage == 9 && tile == 2) {
+              setScreen(STATE_VOICE_ASSISTANT);
             }
           }
           needsRedraw = true;
