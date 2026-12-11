@@ -12,6 +12,8 @@
 #include <ArduinoOTA.h>
 #include <BLE.h>
 #include <hid/HIDTypes.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include <SensorQMI8658.hpp>
 #include <OpenFontRender.h>
 #include <HTTPClient.h>
@@ -130,6 +132,8 @@ enum AppState {
   STATE_GPS_TRACKER,
   STATE_AIR_MOUSE,
   STATE_BLE_NOTIFICATIONS,
+  STATE_PHONE_CALENDAR,
+  STATE_PHONE_NOTIFICATIONS,
   STATE_UNIT_CONVERTER,
   STATE_VOICE_NOTES,
   STATE_NOTE_EDITOR,
@@ -219,6 +223,8 @@ void drawBleMediaCtrl();
 void drawHeartRateSpO2();
 void drawGpsTracker();
 void drawBleNotifications();
+void drawPhoneCalendar();
+void drawPhoneNotifications();
 void drawUnitConverter();
 void drawVoiceNotes();
 void drawNotesEditor();
@@ -283,6 +289,9 @@ bool initializeAirMouseSensor();
 void updateAirMouse(unsigned long now);
 void sendAirMouseReport(uint8_t buttons, int8_t x, int8_t y, int8_t wheel);
 void drawAirMouse();
+void processPhoneBleInput();
+void sendPhoneCompanionCommand(const char* command);
+void sendConsumerControl(uint16_t usage);
 void loadNotes();
 void openNoteEditor(int noteIndex);
 void saveNoteDraft();
@@ -369,6 +378,9 @@ I2SClass bleepI2S;
 SensorQMI8658 airMouseImu;
 BLEHIDDevice* bleHidDevice = nullptr;
 BLECharacteristic airMouseInputReport;
+BLECharacteristic mediaInputReport;
+BLECharacteristic phoneBleTxCharacteristic;
+BLECharacteristic phoneBleRxCharacteristic;
 volatile bool airMouseClientConnected = false;
 bool airMouseSensorReady = false;
 bool airMouseEnabled = false;
@@ -380,6 +392,32 @@ float airMouseLastSampleY = 0.0f;
 unsigned long airMouseLastSampleMillis = 0;
 unsigned long airMouseClickReleaseAt = 0;
 uint8_t airMouseButtons = 0;
+uint16_t activeConsumerUsage = 0;
+unsigned long consumerUsageReleaseAt = 0;
+static constexpr size_t PHONE_EVENT_COUNT = 5;
+static constexpr size_t PHONE_NOTIFICATION_COUNT = 4;
+struct PhoneCalendarEvent {
+  time_t startsAt;
+  String title;
+};
+struct PhoneNotification {
+  String app;
+  String title;
+  String body;
+};
+struct PhoneBleLine {
+  uint16_t length;
+  char data[320];
+};
+PhoneCalendarEvent phoneCalendarEvents[PHONE_EVENT_COUNT];
+PhoneNotification phoneNotifications[PHONE_NOTIFICATION_COUNT];
+size_t phoneCalendarEventCount = 0;
+size_t phoneNotificationCount = 0;
+bool phoneCalendarSynced = false;
+volatile bool phoneCompanionConnected = false;
+QueueHandle_t phoneBleInputQueue = nullptr;
+char phoneBlePartialLine[320];
+size_t phoneBlePartialLength = 0;
 struct __attribute__((packed)) AirMouseReport {
   uint8_t buttons;
   int8_t x;
@@ -419,6 +457,18 @@ static const uint8_t AIR_MOUSE_REPORT_MAP[] = {
   REPORT_COUNT(1), 0x01,
   HIDINPUT(1), 0x06,
   END_COLLECTION(0),
+  END_COLLECTION(0),
+  USAGE_PAGE(1), 0x0C,
+  USAGE(1), 0x01,
+  COLLECTION(1), 0x01,
+  REPORT_ID(1), 0x02,
+  LOGICAL_MINIMUM(1), 0x00,
+  LOGICAL_MAXIMUM(2), 0xFF, 0x03,
+  USAGE_MINIMUM(1), 0x00,
+  USAGE_MAXIMUM(2), 0xFF, 0x03,
+  REPORT_SIZE(1), 0x10,
+  REPORT_COUNT(1), 0x01,
+  HIDINPUT(1), 0x00,
   END_COLLECTION(0)
 };
 String gpsLine;
@@ -919,6 +969,8 @@ void renderCurrentScreen() {
     case STATE_GPS_TRACKER: drawGpsTracker(); break;
     case STATE_AIR_MOUSE: drawAirMouse(); break;
     case STATE_BLE_NOTIFICATIONS: drawBleNotifications(); break;
+    case STATE_PHONE_CALENDAR: drawPhoneCalendar(); break;
+    case STATE_PHONE_NOTIFICATIONS: drawPhoneNotifications(); break;
     case STATE_UNIT_CONVERTER: drawUnitConverter(); break;
     case STATE_VOICE_NOTES: drawVoiceNotes(); break;
     case STATE_NOTE_EDITOR: drawNotesEditor(); break;
@@ -954,6 +1006,7 @@ void renderCurrentScreen() {
 void loop() {
   unsigned long now = millis();
   ArduinoOTA.handle();
+  processPhoneBleInput();
   handleTouchCST816T();
   updateAirMouse(now);
 
@@ -1173,9 +1226,15 @@ void setup() {
   ArduinoOTA.setHostname("smartwatch-os-v4");
   ArduinoOTA.begin();
 
+  phoneBleInputQueue = xQueueCreate(5, sizeof(PhoneBleLine));
+  if (!phoneBleInputQueue) {
+    Serial.println("BLE celular: falha ao criar fila de recepcao.");
+  }
+
   if (bluetoothEnabled) {
     static const BLEUUID uartServiceUuid("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
     static const BLEUUID txCharacteristicUuid("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
+    static const BLEUUID rxCharacteristicUuid("6E400002-B5A3-F393-E0A9-E50E24DCCA9E");
 
     BTStatus bleStatus = BLE.begin("Smartwatch_OS_V4");
     if (!bleStatus) {
@@ -1192,14 +1251,48 @@ void setup() {
         airMouseClientConnected = false;
         airMouseEnabled = false;
         airMouseButtons = 0;
+        phoneCompanionConnected = false;
+        activeConsumerUsage = 0;
+        consumerUsageReleaseAt = 0;
         BLE.startAdvertising();
       });
       BLEService uartService = bleServer.createService(uartServiceUuid);
-      BLECharacteristic txCharacteristic = uartService.createCharacteristic(
+      phoneBleTxCharacteristic = uartService.createCharacteristic(
         txCharacteristicUuid,
         BLEProperty::Notify,
-        BLEPermission::ReadOpen);
-      txCharacteristic.setValue("READY");
+        BLEPermission::None);
+      phoneBleTxCharacteristic.setValue("READY");
+      phoneBleRxCharacteristic = uartService.createCharacteristic(
+        rxCharacteristicUuid,
+        BLEProperty::Write | BLEProperty::WriteNR,
+        BLEPermission::WriteOpen);
+      phoneBleRxCharacteristic.onWrite(
+        [](BLECharacteristic& characteristic, const BLEConnInfo&) {
+          size_t length = 0;
+          const uint8_t* data = characteristic.getValue(&length);
+          if (!data || !phoneBleInputQueue) return;
+          for (size_t i = 0; i < length; ++i) {
+            char byte = static_cast<char>(data[i]);
+            if (byte == '\r') continue;
+            if (byte == '\n') {
+              PhoneBleLine message = {};
+              message.length = static_cast<uint16_t>(phoneBlePartialLength);
+              memcpy(message.data, phoneBlePartialLine, phoneBlePartialLength);
+              message.data[phoneBlePartialLength] = '\0';
+              if (message.length > 0 &&
+                  xQueueSend(phoneBleInputQueue, &message, 0) != pdTRUE) {
+                Serial.println("BLE celular: fila cheia; mensagem descartada.");
+              }
+              phoneBlePartialLength = 0;
+            } else if (phoneBlePartialLength <
+                       sizeof(phoneBlePartialLine) - 1) {
+              phoneBlePartialLine[phoneBlePartialLength++] = byte;
+            } else {
+              phoneBlePartialLength = 0;
+              Serial.println("BLE celular: linha excedeu o limite.");
+            }
+          }
+        });
       bleHidDevice = new BLEHIDDevice(bleServer);
       if (bleHidDevice) {
         bleHidDevice->manufacturer("Smartwatch OS");
@@ -1209,12 +1302,14 @@ void setup() {
                                 sizeof(AIR_MOUSE_REPORT_MAP));
         bleHidDevice->setBatteryLevel(100);
         airMouseInputReport = bleHidDevice->inputReport(1);
+        mediaInputReport = bleHidDevice->inputReport(2);
       } else {
         Serial.println("BLE HID indisponivel: falha ao alocar o dispositivo.");
       }
       bleServer.start();
       BLEAdvertising advertising = BLE.getAdvertising();
       advertising.addServiceUUID(uartServiceUuid);
+      advertising.addServiceUUID(BLEUUID("1812"));
       advertising.setAppearance(BLE_APPEARANCE_HID_MOUSE);
       advertising.setScanResponse(true);
       BLE.startAdvertising();
@@ -1556,6 +1651,18 @@ void drawStatusBar() {
         lcd.drawFastVLine(x - 2, y + 1, 4, color);
         lcd.drawFastVLine(x + 2, y + 1, 4, color);
         break;
+      case 40:
+        lcd.drawRoundRect(x - 11, y - 12, 22, 24, 4, color);
+        lcd.drawFastHLine(x - 10, y - 5, 20, color);
+        lcd.drawFastVLine(x - 4, y - 1, 4, color);
+        lcd.drawFastVLine(x + 3, y - 1, 4, color);
+        break;
+      case 41:
+        lcd.drawRoundRect(x - 12, y - 10, 24, 20, 5, color);
+        lcd.drawFastHLine(x - 7, y - 4, 14, color);
+        lcd.drawFastHLine(x - 7, y, 10, color);
+        lcd.drawFastHLine(x - 7, y + 4, 6, color);
+        break;
       default:
         lcd.drawCircle(x, y, 10, color);
         lcd.drawFastHLine(x - 5, y, 10, color);
@@ -1592,9 +1699,14 @@ void drawStatusBar() {
       lcd.drawFastVLine(x - 2, y - 2, 5, color);
       lcd.fillCircle(x + 3, y - 1, 1, color);
       lcd.fillCircle(x + 5, y + 2, 1, color);
-    } else {
+    } else if (page == 5) {
       lcd.drawRoundRect(x - 5, y - 8, 10, 16, 5, color);
       lcd.drawFastVLine(x, y - 7, 6, color);
+    } else {
+      lcd.drawRoundRect(x - 6, y - 6, 12, 12, 3, color);
+      lcd.drawFastHLine(x - 4, y - 2, 8, color);
+      lcd.drawFastVLine(x - 2, y + 1, 3, color);
+      lcd.drawFastVLine(x + 2, y + 1, 3, color);
     }
   }
 
@@ -1611,9 +1723,10 @@ void drawStatusBar() {
                    menuPage == 1 ? "Ferramentas" :
                    menuPage == 2 ? "Sensores e Audio" :
                    menuPage == 3 ? "Loja de Aplicativos" :
-                   menuPage == 4 ? "Jogos" : "Air Mouse");
+                   menuPage == 4 ? "Jogos" :
+                   menuPage == 5 ? "Air Mouse" : "Celular");
 
-    static const char* const labels[40] = {
+    static const char* const labels[42] = {
       "Midia", "Galeria", "Clima",
       "Saude", "Passos", "Alarme",
       "Timer", "Ajustes", "Sobre",
@@ -1626,9 +1739,10 @@ void drawStatusBar() {
       "App Store", "Instalados", "Satelites",
       "Notas", "Unidades", "SOS",
       "Midia BLE", "EMF", "GPS",
-      "Snake", "2048", "Tamagochi", "Air Mouse"
+      "Snake", "2048", "Tamagochi", "Air Mouse",
+      "Agenda", "Notificacoes"
     };
-    static const uint16_t colors[40] = {
+    static const uint16_t colors[42] = {
       0x015F, 0x211F, 0x04E0,
       0xF8A4, 0x7F1F, 0xFD20,
       0x051F, 0x7BEF, 0xA155,
@@ -1641,13 +1755,17 @@ void drawStatusBar() {
       0x07FF, 0x7BEF, 0x07E0,
       0xF81F, 0xFD20, 0xF800,
       0x015F, 0x7BEF, 0x04E0,
-      0x07E0, 0xFDA0, 0xF81F, 0x07FF
+      0x07E0, 0xFDA0, 0xF81F, 0x07FF,
+      0x051F, 0x07FF
     };
 
-    int itemCount = menuPage == 4 ? 3 : menuPage == 5 ? 1 : 9;
+    int itemCount = menuPage == 4 ? 3 :
+                    menuPage == 5 ? 1 :
+                    menuPage == 6 ? 2 : 9;
     for (int i = 0; i < itemCount; i++) {
-      int item = menuPage == 5 ? 39 : menuPage * 9 + i;
-      int col = menuPage == 5 ? 1 : i % 3;
+      int item = menuPage == 5 ? 39 :
+                 menuPage == 6 ? 40 + i : menuPage * 9 + i;
+      int col = menuPage == 5 ? 1 : menuPage == 6 ? i : i % 3;
       int row = menuPage >= 4 ? 1 : i / 3;
       int x = 20 + col * 128;
       int y = 100 + row * 112;
@@ -1672,8 +1790,8 @@ void drawStatusBar() {
       lcd.print(labels[item]);
     }
 
-    lcd.drawRoundRect(125, 451, 190, 32, 16, 0x2104);
-    for (int page = 0; page < 6; ++page) {
+    lcd.drawRoundRect(125, 451, 210, 32, 16, 0x2104);
+    for (int page = 0; page < 7; ++page) {
       int tabX = 130 + page * 29;
       bool active = menuPage == page;
       if (active) {
@@ -3502,23 +3620,145 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
   void drawBleMediaCtrl() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(90, 40);
-    lcd.println("Player BT / Midia");
+    lcd.setCursor(110, 30);
+    lcd.println("Controle Celular");
 
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(50, 130);
-    lcd.println("Musica: Lofi Hip Hop Beats");
-    lcd.setCursor(50, 170);
-    lcd.println("Artista: Chillhop Music");
-    lcd.setCursor(50, 210);
-    lcd.println("Status: Reproduzindo (BLE HID)");
+    lcd.setTextColor(phoneCompanionConnected ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(48, 65);
+    lcd.println(phoneCompanionConnected ?
+      "App do celular conectado" : "Abra o app Android Companion");
 
-    lcd.drawRect(80, 260, 250, 50, TFT_DARKGREY);
-    lcd.setCursor(130, 278);
-    lcd.println("[ << ] [ || ] [ >> ]");
+    lcd.fillRoundRect(30, 94, 165, 58, 12, 0x1082);
+    lcd.drawRoundRect(30, 94, 165, 58, 12, TFT_LIGHTGREY);
+    lcd.fillRoundRect(215, 94, 165, 58, 12, 0x1082);
+    lcd.drawRoundRect(215, 94, 165, 58, 12, TFT_LIGHTGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(88, 119);
+    lcd.print("VOLUME -");
+    lcd.setCursor(270, 119);
+    lcd.print("VOLUME +");
+
+    lcd.fillRoundRect(22, 174, 112, 62, 12, 0x1082);
+    lcd.fillRoundRect(149, 174, 112, 62, 12, 0x1082);
+    lcd.fillRoundRect(276, 174, 112, 62, 12, 0x1082);
+    lcd.drawRoundRect(22, 174, 112, 62, 12, TFT_CYAN);
+    lcd.drawRoundRect(149, 174, 112, 62, 12, TFT_GREEN);
+    lcd.drawRoundRect(276, 174, 112, 62, 12, TFT_CYAN);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(56, 200);
+    lcd.print("ANTERIOR");
+    lcd.setCursor(181, 200);
+    lcd.print("PLAY/PAUSA");
+    lcd.setCursor(310, 200);
+    lcd.print("PROXIMA");
+
+    lcd.fillRoundRect(30, 258, 350, 60, 12, 0x1082);
+    lcd.drawRoundRect(30, 258, 350, 60, 12, TFT_YELLOW);
+    lcd.setCursor(145, 284);
+    lcd.print("FOTO / OBTURADOR");
+
+    lcd.fillRoundRect(30, 338, 350, 60, 12, 0x1082);
+    lcd.drawRoundRect(30, 338, 350, 60, 12, TFT_ORANGE);
+    lcd.setCursor(151, 364);
+    lcd.print("LOCALIZAR TELEFONE");
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(30, 418);
+    lcd.println("Foto: celular pareado como HID; app Camera aberto.");
+    lcd.setCursor(30, 438);
+    lcd.println("Agenda e notificacoes sincronizam no app Android.");
+    lcd.setCursor(163, 480);
+    lcd.println("Toque abaixo para voltar");
+  }
+
+  void drawPhoneCalendar() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(145, 28);
+    lcd.println("Agenda");
+    lcd.setTextSize(1);
+    lcd.setTextColor(phoneCompanionConnected ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(38, 63);
+    lcd.println(phoneCompanionConnected ?
+      "Sincronizada pelo Android Companion" :
+      "Conecte o Android Companion para sincronizar");
+
+    if (!phoneCalendarSynced) {
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setCursor(75, 235);
+      lcd.println("A agenda ainda nao foi sincronizada.");
+      lcd.setCursor(78, 258);
+      lcd.println("Abra o app Android e toque em Sincronizar.");
+    } else if (phoneCalendarEventCount == 0) {
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setCursor(112, 240);
+      lcd.println("Nenhum evento proximo.");
+    } else {
+      for (size_t i = 0; i < phoneCalendarEventCount; ++i) {
+        int y = 91 + static_cast<int>(i) * 70;
+        lcd.fillRoundRect(24, y, 362, 60, 10, 0x1082);
+        lcd.drawRoundRect(24, y, 362, 60, 10, 0x39E7);
+        struct tm* eventTime = localtime(&phoneCalendarEvents[i].startsAt);
+        char timeLabel[24] = "Data indisponivel";
+        if (eventTime) {
+          strftime(timeLabel, sizeof(timeLabel), "%d/%m %H:%M", eventTime);
+        }
+        lcd.setTextColor(appearanceAccentColor(), 0x1082);
+        lcd.setCursor(38, y + 10);
+        lcd.print(timeLabel);
+        lcd.setTextColor(TFT_WHITE, 0x1082);
+        lcd.setCursor(38, y + 33);
+        lcd.print(phoneCalendarEvents[i].title);
+      }
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(163, 480);
+    lcd.println("Toque abaixo para voltar");
+  }
+
+  void drawPhoneNotifications() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(99, 28);
+    lcd.println("Notificacoes");
+    lcd.setTextSize(1);
+    lcd.setTextColor(phoneCompanionConnected ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(38, 63);
+    lcd.println(phoneCompanionConnected ?
+      "Recebidas do Android Companion" :
+      "Conecte e autorize o acesso a notificacoes");
+
+    if (phoneNotificationCount == 0) {
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setCursor(93, 235);
+      lcd.println("Nenhuma notificacao recebida.");
+    } else {
+      for (size_t i = 0; i < phoneNotificationCount; ++i) {
+        int y = 82 + static_cast<int>(i) * 88;
+        lcd.fillRoundRect(22, y, 366, 78, 10, 0x1082);
+        lcd.drawRoundRect(22, y, 366, 78, 10, 0x39E7);
+        lcd.setTextColor(appearanceAccentColor(), 0x1082);
+        lcd.setCursor(34, y + 9);
+        lcd.print(phoneNotifications[i].app);
+        lcd.setTextColor(TFT_WHITE, 0x1082);
+        lcd.setCursor(34, y + 27);
+        lcd.print(phoneNotifications[i].title);
+        lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
+        lcd.setCursor(34, y + 47);
+        lcd.print(phoneNotifications[i].body);
+      }
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(163, 480);
+    lcd.println("Toque abaixo para voltar");
   }
 
   void drawHeartRateSpO2() {
@@ -3662,12 +3902,106 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     airMouseInputReport.notify();
   }
 
+  void sendConsumerControl(uint16_t usage) {
+    if (!airMouseClientConnected || !mediaInputReport) return;
+    mediaInputReport.setValue(
+      reinterpret_cast<const uint8_t*>(&usage), sizeof(usage));
+    mediaInputReport.notify();
+    activeConsumerUsage = usage;
+    consumerUsageReleaseAt = usage == 0 ? 0 : millis() + 55UL;
+  }
+
+  void sendPhoneCompanionCommand(const char* command) {
+    if (!phoneCompanionConnected || !phoneBleTxCharacteristic) return;
+    String message = "CMD|";
+    message += command;
+    message += '\n';
+    phoneBleTxCharacteristic.setValue(message);
+    phoneBleTxCharacteristic.notify();
+  }
+
+  String decodePhoneField(const String& encoded) {
+    String decoded;
+    decoded.reserve(encoded.length());
+    for (size_t i = 0; i < encoded.length(); ++i) {
+      if (encoded[i] == '%' && i + 2 < encoded.length()) {
+        char hex[3] = {encoded[i + 1], encoded[i + 2], '\0'};
+        char* end = nullptr;
+        long value = strtol(hex, &end, 16);
+        if (end && *end == '\0') {
+          decoded += static_cast<char>(value);
+          i += 2;
+          continue;
+        }
+      }
+      decoded += encoded[i];
+    }
+    return decoded;
+  }
+
+  void processPhoneBleInput() {
+    if (!phoneBleInputQueue) return;
+    PhoneBleLine message = {};
+    while (xQueueReceive(phoneBleInputQueue, &message, 0) == pdTRUE) {
+      String line(message.data);
+      if (line == "APP|HELLO") {
+        phoneCompanionConnected = true;
+        needsRedraw = true;
+      } else if (line == "APP|BYE") {
+        phoneCompanionConnected = false;
+        needsRedraw = true;
+      } else if (line == "CAL|CLEAR") {
+        phoneCalendarEventCount = 0;
+        phoneCalendarSynced = false;
+      } else if (line == "CAL|DONE") {
+        phoneCalendarSynced = true;
+        needsRedraw = true;
+      } else if (line.startsWith("CAL|")) {
+        int separator = line.indexOf('|', 4);
+        if (separator <= 4 || phoneCalendarEventCount >= PHONE_EVENT_COUNT) {
+          continue;
+        }
+        String epochText = line.substring(4, separator);
+        time_t startsAt = static_cast<time_t>(strtoll(
+          epochText.c_str(), nullptr, 10));
+        if (startsAt <= 0) continue;
+        phoneCalendarEvents[phoneCalendarEventCount].startsAt = startsAt;
+        phoneCalendarEvents[phoneCalendarEventCount].title =
+          decodePhoneField(line.substring(separator + 1));
+        ++phoneCalendarEventCount;
+      } else if (line.startsWith("NOTIF|")) {
+        int appEnd = line.indexOf('|', 6);
+        int titleEnd = appEnd < 0 ? -1 : line.indexOf('|', appEnd + 1);
+        if (appEnd < 0 || titleEnd < 0) continue;
+        size_t count = min(phoneNotificationCount,
+                           PHONE_NOTIFICATION_COUNT - 1);
+        for (size_t i = count; i > 0; --i) {
+          phoneNotifications[i] = phoneNotifications[i - 1];
+        }
+        phoneNotifications[0].app =
+          decodePhoneField(line.substring(6, appEnd));
+        phoneNotifications[0].title =
+          decodePhoneField(line.substring(appEnd + 1, titleEnd));
+        phoneNotifications[0].body =
+          decodePhoneField(line.substring(titleEnd + 1));
+        if (phoneNotificationCount < PHONE_NOTIFICATION_COUNT) {
+          ++phoneNotificationCount;
+        }
+        needsRedraw = true;
+      }
+    }
+  }
+
   void updateAirMouse(unsigned long now) {
     if (airMouseClickReleaseAt != 0 &&
         static_cast<int32_t>(now - airMouseClickReleaseAt) >= 0) {
       airMouseButtons = 0;
       airMouseClickReleaseAt = 0;
       sendAirMouseReport(0, 0, 0, 0);
+    }
+    if (consumerUsageReleaseAt != 0 &&
+        static_cast<int32_t>(now - consumerUsageReleaseAt) >= 0) {
+      sendConsumerControl(0);
     }
     if (!airMouseEnabled || currentScreen != STATE_AIR_MOUSE ||
         !airMouseSensorReady || !airMouseClientConnected ||
@@ -4560,14 +4894,14 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.println(notificationsEnabled ? "ATIVADAS" : "DESATIVADAS");
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setCursor(40, 170);
-    lcd.println("Nenhuma notificacao recebida.");
-    lcd.setCursor(40, 215);
-    lcd.println("A integracao de notificacoes do");
-    lcd.setCursor(40, 235);
-    lcd.println("celular por BLE ainda nao existe.");
+    lcd.println(phoneCompanionConnected ?
+      "App Android conectado." :
+      "Conecte o app Android Companion.");
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-    lcd.setCursor(40, 300);
-    lcd.println("Configure alertas em Ajustes.");
+    lcd.setCursor(40, 215);
+    lcd.println("Abra Celular > Notificacoes para ler.");
+    lcd.setCursor(40, 238);
+    lcd.println("O acesso deve ser autorizado no telefone.");
   }
 
   void drawUnitConverter() {
@@ -4987,9 +5321,7 @@ void drawNotesEditor() {
     lcd.setCursor(40, 170);
     lcd.println("Nenhuma notificacao recebida.");
     lcd.setCursor(40, 215);
-    lcd.println("A integracao do celular via BLE");
-    lcd.setCursor(40, 235);
-    lcd.println("ainda nao esta implementada.");
+    lcd.println("Leia notificacoes via app Companion.");
   }
 
   void drawVoiceAssistant() {
@@ -5217,6 +5549,35 @@ void drawNotesEditor() {
             return;
           }
           if (touchY > 450) {
+            setScreen(STATE_MENU);
+          }
+          return;
+        }
+        if (currentScreen == STATE_BLE_MEDIA_CTRL) {
+          if (gesture == 0x02 || touchY > 460) {
+            setScreen(STATE_MENU);
+            return;
+          }
+          if (touchY >= 94 && touchY <= 152) {
+            sendConsumerControl(touchX < LCD_WIDTH / 2 ? 0x00EA : 0x00E9);
+          } else if (touchY >= 174 && touchY <= 236) {
+            if (touchX < 140) {
+              sendConsumerControl(0x00B6);
+            } else if (touchX < 270) {
+              sendConsumerControl(0x00CD);
+            } else {
+              sendConsumerControl(0x00B5);
+            }
+          } else if (touchY >= 258 && touchY <= 318) {
+            sendConsumerControl(0x00E9);
+          } else if (touchY >= 338 && touchY <= 398) {
+            sendPhoneCompanionCommand("FIND");
+          }
+          return;
+        }
+        if (currentScreen == STATE_PHONE_CALENDAR ||
+            currentScreen == STATE_PHONE_NOTIFICATIONS) {
+          if (gesture == 0x02 || touchY > 460) {
             setScreen(STATE_MENU);
           }
           return;
@@ -5646,7 +6007,7 @@ void drawNotesEditor() {
         // Grade principal 3x3, com duas paginas de aplicativos
         if (currentScreen == STATE_MENU) {
           if (gesture == 0x02) {
-            menuPage = menuPage < 5 ? menuPage + 1 : 0;
+            menuPage = menuPage < 6 ? menuPage + 1 : 0;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
@@ -5662,16 +6023,16 @@ void drawNotesEditor() {
             return;
           }
           if (touchY >= 451 && touchY <= 490 && touchX > 300) {
-            menuPage = menuPage < 5 ? menuPage + 1 : 5;
+            menuPage = menuPage < 6 ? menuPage + 1 : 6;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
             return;
           }
           if (touchY >= 451 && touchY <= 490 &&
-              touchX >= 130 && touchX <= 302) {
+              touchX >= 130 && touchX <= 331) {
             int targetPage = (touchX - 130) / 29;
-            if (targetPage >= 0 && targetPage < 6 &&
+            if (targetPage >= 0 && targetPage < 7 &&
                 targetPage != menuPage) {
               menuPageAnimationDirection =
                 targetPage > menuPage ? -1 : 1;
@@ -5758,6 +6119,10 @@ void drawNotesEditor() {
               airMouseRemainderX = 0.0f;
               airMouseRemainderY = 0.0f;
               setScreen(STATE_AIR_MOUSE);
+            } else if (menuPage == 6 && tile == 0) {
+              setScreen(STATE_PHONE_CALENDAR);
+            } else if (menuPage == 6 && tile == 1) {
+              setScreen(STATE_PHONE_NOTIFICATIONS);
             }
           }
           needsRedraw = true;
