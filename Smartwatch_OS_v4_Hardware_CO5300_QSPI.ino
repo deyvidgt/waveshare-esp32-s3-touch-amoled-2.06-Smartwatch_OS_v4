@@ -182,6 +182,8 @@ static const char* FIRMWARE_VERSION = "4.1.18";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
+static const char* APP_CATALOG_BRANCH = "main";
+static const char* APP_CATALOG_PATH = "/data/apps/catalog/";
 
 // Variáveis de Sistema
 int screenBrightness = 180;
@@ -191,6 +193,20 @@ int screenTimeoutSeconds = 15;
 long timezoneOffsetSeconds = -3 * 3600;
 int appearanceColorIndex = 0;
 int watchFaceStyle = 0;
+int wallpaperIndex = 0;
+static const char* const WALLPAPER_NAMES[] = {
+  "Nebula",
+  "Por do Sol",
+  "Oceano",
+  "Matrix",
+  "Aurora",
+  "Circuitos",
+  "Degrade",
+  "Noite",
+  "Geometrico"
+};
+static constexpr int WALLPAPER_COUNT =
+  sizeof(WALLPAPER_NAMES) / sizeof(WALLPAPER_NAMES[0]);
 unsigned long lastActivityTime = 0;
 bool screenIsOff = false;
 String userName = "";
@@ -282,6 +298,7 @@ void requestNtpSync();
 bool initializeBleepAudio();
 void playBleepTone(uint16_t frequency);
 void loadAppCatalog();
+void refreshAppCatalogFromNetwork();
 void installAppPackage(size_t packageIndex);
 void uninstallAppPackage(size_t packageIndex);
 void launchInstalledPackage(const String& appId);
@@ -336,7 +353,14 @@ static const char* const APPEARANCE_COLOR_NAMES[] = {
   "Ciano", "Verde", "Laranja", "Rosa", "Azul", "Amarelo"
 };
 static const char* const WATCH_FACE_STYLE_NAMES[] = {
-  "Painel", "Minimalista", "Analogico"
+  "Painel",
+  "Minimalista",
+  "Analogico",
+  "Digital Neon",
+  "Duplo",
+  "Analogico Moderno",
+  "Painel Segmentar",
+  "Cronometro"
 };
 static constexpr int APPEARANCE_COLOR_COUNT =
   sizeof(APPEARANCE_ACCENT_COLORS) / sizeof(APPEARANCE_ACCENT_COLORS[0]);
@@ -580,6 +604,10 @@ size_t appStorePage = 0;
 size_t installedAppsPage = 0;
 String appStoreStatus = "Catalogo local";
 String selectedPackageId = "";
+unsigned long appStoreAnimationUntil = 0;
+unsigned long appStoreAnimationUpdateAt = 0;
+unsigned long appStoreEnteredAt = 0;
+int appStorePulseRow = -1;
 uint8_t *trueTypeFontData = nullptr;
 size_t trueTypeFontSize = 0;
 struct FontOption {
@@ -632,6 +660,7 @@ void saveSettings() {
   preferences.putInt("font", selectedFontIndex);
   preferences.putInt("appearance_color", appearanceColorIndex);
   preferences.putInt("watch_face_style", watchFaceStyle);
+  preferences.putInt("wallpaper", wallpaperIndex);
   preferences.putBool("power_save", powerSavingMode);
   preferences.putBool("aod", aodEnabled);
   preferences.putBool("bluetooth", bluetoothEnabled);
@@ -975,7 +1004,17 @@ void FontAwareCanvas::drawFontGlyph() {
 }
 
 void drawScreenTransition() {
-  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2, 286, appearanceAccentColor());
+  unsigned long phase = millis() % 220UL;
+  int centerRadius = static_cast<int>(286UL - phase);
+  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2,
+                 constrain(centerRadius, 40, 286),
+                 appearanceAccentColor());
+  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2,
+                 constrain(centerRadius - 18, 24, 268),
+                 TFT_DARKGREY);
+  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2,
+                 constrain(centerRadius - 36, 12, 250),
+                 appearanceAccentColor());
   lcd.flush();
   screenTransitionUntil = 0;
 }
@@ -1217,6 +1256,14 @@ void loop() {
   }
 
   // Atualização periódica leve apenas para telas dinâmicas (sem delay)
+  if (!screenIsOff &&
+      (currentScreen == STATE_APP_STORE ||
+       currentScreen == STATE_INSTALLED_APPS) &&
+      now - appStoreAnimationUpdateAt >= 100UL &&
+      millis() < appStoreAnimationUntil) {
+    appStoreAnimationUpdateAt = now;
+    needsRedraw = true;
+  }
   if (!screenIsOff && (now - lastPeriodicUpdate >= 1000UL)) {
     lastPeriodicUpdate = now;
     if (currentScreen == STATE_GPS_VIEWER ||
@@ -1268,6 +1315,8 @@ void setup() {
     preferences.getInt("appearance_color", 0), 0, APPEARANCE_COLOR_COUNT - 1);
   watchFaceStyle = constrain(
     preferences.getInt("watch_face_style", 0), 0, WATCH_FACE_STYLE_COUNT - 1);
+  wallpaperIndex = constrain(
+    preferences.getInt("wallpaper", 0), 0, WALLPAPER_COUNT - 1);
   snakeBestScore = max(
     0, static_cast<int>(preferences.getInt("snake_best", 0)));
   game2048BestScore = max(
@@ -1282,6 +1331,12 @@ void setup() {
     selectedFontIndex = 0;
   }
   applyScreenBrightness();
+  WiFi.mode(WIFI_STA);
+  String savedWifiSsid = preferences.getString("wifi_ssid", "");
+  if (!savedWifiSsid.isEmpty()) {
+    String savedWifiPassword = preferences.getString("wifi_password", "");
+    WiFi.begin(savedWifiSsid.c_str(), savedWifiPassword.c_str());
+  }
 
   // Inicialização do display CO5300 por QSPI
   if (!lcd.begin()) {
@@ -1299,6 +1354,7 @@ void setup() {
     littleFsReady = true;
     Serial.println("LittleFS montado com sucesso!");
     LittleFS.mkdir("/apps");
+    LittleFS.mkdir("/apps/catalog");
     LittleFS.mkdir("/apps/installed");
     loadSelectedFont();
   }
@@ -2026,15 +2082,101 @@ void drawStatusBar() {
   }
 
   void drawWallpapers() {
-    lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(110, 50);
-    lcd.println("Wallpapers");
-    lcd.fillCircle(120, 250, 80, TFT_BLUE);
-    lcd.fillCircle(290, 250, 80, TFT_RED);
+    lcd.setCursor(105, 28);
+    lcd.println("WALLPAPERS");
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(110, 420);
-    lcd.println("Toque para trocar");
+    lcd.setTextSize(1);
+    lcd.setCursor(45, 65);
+    lcd.print("Toque em um tema:");
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setCursor(280, 65);
+    lcd.print(wallpaperIndex + 1);
+    lcd.print("/");
+    lcd.print(WALLPAPER_COUNT);
+
+    for (int index = 0; index < WALLPAPER_COUNT; ++index) {
+      int col = index % 3;
+      int row = index / 3;
+      int x = 25 + col * 130;
+      int y = 88 + row * 108;
+      int selected = index == wallpaperIndex;
+      lcd.fillRoundRect(x, y, 118, 94, 12, 0x1082);
+      lcd.drawRoundRect(x, y, 118, 94, 12,
+                        selected ? appearanceAccentColor() : TFT_DARKGREY);
+
+      switch (index) {
+        case 0:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x001F);
+          lcd.fillCircle(x + 35, y + 38, 18, TFT_MAGENTA);
+          lcd.fillCircle(x + 78, y + 27, 11, TFT_CYAN);
+          break;
+        case 1:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0xF800);
+          lcd.fillCircle(x + 59, y + 42, 23, TFT_ORANGE);
+          lcd.drawFastHLine(x + 10, y + 69, 98, TFT_YELLOW);
+          break;
+        case 2:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x020C);
+          lcd.drawCircle(x + 58, y + 70, 42, TFT_CYAN);
+          lcd.drawCircle(x + 58, y + 70, 34, TFT_BLUE);
+          lcd.fillCircle(x + 88, y + 24, 8, TFT_YELLOW);
+          break;
+        case 3:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, TFT_BLACK);
+          for (int n = 0; n < 7; ++n) {
+            lcd.drawFastVLine(x + 12 + n * 14,
+                              y + 10 + (n % 3) * 8, 34, TFT_GREEN);
+          }
+          break;
+        case 4:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x0841);
+          lcd.drawCircle(x + 58, y + 55, 38, TFT_CYAN);
+          lcd.drawCircle(x + 58, y + 55, 26, TFT_MAGENTA);
+          break;
+        case 5:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x2104);
+          for (int n = 0; n < 4; ++n) {
+            lcd.drawRect(x + 16 + n * 22, y + 18 + (n % 2) * 20,
+                         16, 16, appearanceAccentColor());
+          }
+          break;
+        case 6:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x0010);
+          lcd.fillTriangle(x + 6, y + 88, x + 112, y + 6,
+                           x + 112, y + 88, 0xF81F);
+          break;
+        case 7:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, TFT_BLACK);
+          lcd.fillCircle(x + 82, y + 28, 15, TFT_WHITE);
+          for (int n = 0; n < 5; ++n) {
+            lcd.fillCircle(x + 18 + n * 20, y + 20 + (n % 2) * 18,
+                           2, TFT_YELLOW);
+          }
+          break;
+        case 8:
+          lcd.fillRoundRect(x + 6, y + 6, 106, 82, 8, 0x1082);
+          lcd.drawLine(x + 20, y + 70, x + 58, y + 18,
+                       appearanceAccentColor());
+          lcd.drawLine(x + 58, y + 18, x + 98, y + 70,
+                       TFT_CYAN);
+          lcd.drawLine(x + 20, y + 70, x + 98, y + 70,
+                       TFT_MAGENTA);
+          break;
+      }
+
+      lcd.setTextColor(selected ? TFT_WHITE : TFT_LIGHTGREY, 0x1082);
+      lcd.setTextSize(1);
+      lcd.setCursor(x + 10, y + 78);
+      lcd.print(WALLPAPER_NAMES[index]);
+    }
+
+    lcd.fillRoundRect(35, 420, 340, 45, 12, 0x1082);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(70, 436);
+    lcd.print("Aplicar em todos os menus");
   }
 
   void drawVoiceRecorder() {
@@ -2319,6 +2461,57 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
   void drawWatchFace() {
     lcd.fillScreen(TFT_BLACK);
+    switch (wallpaperIndex) {
+      case 1:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x4000);
+        lcd.fillCircle(205, 190, 150, 0xF800);
+        break;
+      case 2:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x020C);
+        lcd.drawCircle(205, 210, 170, TFT_CYAN);
+        lcd.drawCircle(205, 210, 145, TFT_BLUE);
+        break;
+      case 3:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, TFT_BLACK);
+        for (int y = 40; y < LCD_HEIGHT; y += 28) {
+          lcd.drawFastHLine(20, y, 370, 0x0220);
+        }
+        break;
+      case 4:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x0841);
+        lcd.drawCircle(205, 205, 180, TFT_MAGENTA);
+        lcd.drawCircle(205, 205, 155, TFT_CYAN);
+        break;
+      case 5:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x2104);
+        for (int x = 40; x < 380; x += 45) {
+          lcd.drawRect(x, 80, 28, 28, appearanceAccentColor());
+          lcd.drawFastHLine(x + 28, 94, 17, 0x7BEF);
+        }
+        break;
+      case 6:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x0010);
+        lcd.fillTriangle(0, 410, 205, 80, 410, 410, 0x4000);
+        break;
+      case 7:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, TFT_BLACK);
+        for (int i = 0; i < 18; ++i) {
+          lcd.fillCircle((i * 67) % 410, (i * 113) % 480,
+                         i % 3 + 1, TFT_YELLOW);
+        }
+        break;
+      case 8:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x1082);
+        lcd.drawTriangle(205, 70, 70, 360, 340, 360,
+                         appearanceAccentColor());
+        lcd.drawTriangle(205, 110, 110, 330, 300, 330, TFT_CYAN);
+        break;
+      default:
+        lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0x0010);
+        lcd.fillCircle(205, 205, 190, 0x001F);
+        lcd.fillCircle(310, 120, 70, 0x780F);
+        break;
+    }
 
     struct tm timeinfo = {};
     timeinfo.tm_hour = 12;
@@ -2368,6 +2561,129 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       lcd.setTextSize(1);
       lcd.setCursor(125, 410);
       lcd.print("Deslize para o menu");
+      return;
+    }
+
+    if (watchFaceStyle == 3) {
+      char secondsStr[3] = "00";
+      strftime(secondsStr, sizeof(secondsStr), "%S", &timeinfo);
+      lcd.fillRoundRect(30, 105, 350, 210, 28, 0x0841);
+      lcd.drawRoundRect(30, 105, 350, 210, 28, appearanceAccentColor());
+      drawTypography(8, appearanceAccentColor(), 0x0841, 58, 155, timeStr);
+      lcd.setTextColor(TFT_WHITE, 0x0841);
+      lcd.setTextSize(3);
+      lcd.setCursor(170, 270);
+      lcd.print(secondsStr);
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(118, 385);
+      lcd.print(dateStr);
+      return;
+    }
+
+    if (watchFaceStyle == 4) {
+      lcd.fillRoundRect(25, 85, 195, 250, 24, 0x1082);
+      drawTypography(5, appearanceAccentColor(), 0x1082, 42, 180, timeStr);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setTextSize(1);
+      lcd.setCursor(70, 275);
+      lcd.print(dateStr);
+
+      const int cx = 305;
+      const int cy = 210;
+      lcd.drawCircle(cx, cy, 76, appearanceAccentColor());
+      double pi = 3.14159265358979323846;
+      int hour = timeinfo.tm_hour;
+      int minute = timeinfo.tm_min;
+      double minuteAngle = minute * pi / 30.0 - pi / 2.0;
+      double hourAngle = ((hour % 12) + minute / 60.0) * pi / 6.0 - pi / 2.0;
+      lcd.drawLine(cx, cy, cx + static_cast<int>(cos(hourAngle) * 38),
+                   cy + static_cast<int>(sin(hourAngle) * 38), TFT_WHITE);
+      lcd.drawLine(cx, cy, cx + static_cast<int>(cos(minuteAngle) * 58),
+                   cy + static_cast<int>(sin(minuteAngle) * 58),
+                   appearanceAccentColor());
+      lcd.fillCircle(cx, cy, 5, TFT_WHITE);
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(125, 410);
+      lcd.print("Deslize para o menu");
+      return;
+    }
+
+    if (watchFaceStyle == 5) {
+      const int cx = 205;
+      const int cy = 205;
+      const int radius = 145;
+      lcd.fillCircle(cx, cy, radius + 12, 0x1082);
+      lcd.drawCircle(cx, cy, radius, appearanceAccentColor());
+      lcd.drawCircle(cx, cy, radius - 18, 0x7BEF);
+      double pi = 3.14159265358979323846;
+      int hour = timeinfo.tm_hour;
+      int minute = timeinfo.tm_min;
+      int second = timeinfo.tm_sec;
+      for (int tick = 0; tick < 60; ++tick) {
+        double angle = tick * pi / 30.0 - pi / 2.0;
+        int inner = tick % 5 == 0 ? radius - 22 : radius - 10;
+        lcd.drawLine(cx + static_cast<int>(cos(angle) * inner),
+                     cy + static_cast<int>(sin(angle) * inner),
+                     cx + static_cast<int>(cos(angle) * (radius - 5)),
+                     cy + static_cast<int>(sin(angle) * (radius - 5)),
+                     tick % 5 == 0 ? TFT_WHITE : 0x7BEF);
+      }
+      double minuteAngle = minute * pi / 30.0 - pi / 2.0;
+      double hourAngle = ((hour % 12) + minute / 60.0) * pi / 6.0 - pi / 2.0;
+      double secondAngle = second * pi / 30.0 - pi / 2.0;
+      lcd.drawLine(cx, cy, cx + static_cast<int>(cos(hourAngle) * 58),
+                   cy + static_cast<int>(sin(hourAngle) * 58), TFT_WHITE);
+      lcd.drawLine(cx, cy, cx + static_cast<int>(cos(minuteAngle) * 98),
+                   cy + static_cast<int>(sin(minuteAngle) * 98),
+                   appearanceAccentColor());
+      lcd.drawLine(cx, cy, cx + static_cast<int>(cos(secondAngle) * 112),
+                   cy + static_cast<int>(sin(secondAngle) * 112), TFT_RED);
+      lcd.fillCircle(cx, cy, 7, appearanceAccentColor());
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(118, 385);
+      lcd.print(dateStr);
+      return;
+    }
+
+    if (watchFaceStyle == 6) {
+      lcd.fillRoundRect(25, 105, 360, 190, 22, 0x1082);
+      lcd.drawRoundRect(25, 105, 360, 190, 22, appearanceAccentColor());
+      String hourText = timeStr.substring(0, 2);
+      String minuteText = timeStr.substring(3, 5);
+      lcd.fillRoundRect(45, 145, 145, 110, 18, 0x2104);
+      lcd.fillRoundRect(220, 145, 145, 110, 18, 0x2104);
+      lcd.setTextColor(appearanceAccentColor(), 0x2104);
+      lcd.setTextSize(4);
+      lcd.setCursor(71, 180);
+      lcd.print(hourText);
+      lcd.setCursor(246, 180);
+      lcd.print(minuteText);
+      lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(118, 335);
+      lcd.print(dateStr);
+      lcd.setCursor(125, 410);
+      lcd.print("Deslize para o menu");
+      return;
+    }
+
+    if (watchFaceStyle == 7) {
+      char secondsStr[3] = "00";
+      strftime(secondsStr, sizeof(secondsStr), "%S", &timeinfo);
+      lcd.drawRoundRect(30, 95, 350, 220, 30, appearanceAccentColor());
+      lcd.fillRoundRect(48, 113, 314, 184, 20, 0x1082);
+      drawTypography(6, TFT_WHITE, 0x1082, 75, 165, timeStr);
+      lcd.setTextColor(appearanceAccentColor(), 0x1082);
+      lcd.setTextSize(3);
+      lcd.setCursor(290, 245);
+      lcd.print(secondsStr);
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(118, 385);
+      lcd.print(dateStr);
       return;
     }
 
@@ -4805,7 +5121,9 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     String decoded;
     decoded.reserve(encoded.length());
     for (size_t i = 0; i < encoded.length(); ++i) {
-      if (encoded[i] == '%' && i + 2 < encoded.length()) {
+      if (encoded[i] == '+') {
+        decoded += ' ';
+      } else if (encoded[i] == '%' && i + 2 < encoded.length()) {
         char hex[3] = {encoded[i + 1], encoded[i + 2], '\0'};
         char* end = nullptr;
         long value = strtol(hex, &end, 16);
@@ -4831,6 +5149,24 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       } else if (line == "APP|BYE") {
         phoneCompanionConnected = false;
         needsRedraw = true;
+      } else if (line.startsWith("WIFI|")) {
+        int passwordSeparator = line.indexOf('|', 5);
+        if (passwordSeparator > 5) {
+          String ssid = decodePhoneField(line.substring(5, passwordSeparator));
+          String password = decodePhoneField(line.substring(passwordSeparator + 1));
+          if (!ssid.isEmpty() && ssid.length() <= 32 &&
+              password.length() <= 63) {
+            preferences.putString("wifi_ssid", ssid);
+            preferences.putString("wifi_password", password);
+            WiFi.mode(WIFI_STA);
+            WiFi.disconnect();
+            WiFi.begin(ssid.c_str(), password.c_str());
+            appStoreStatus = "Conectando ao Wi-Fi...";
+            needsRedraw = true;
+            Serial.printf("Wi-Fi: credenciais recebidas para %s.\n",
+                          ssid.c_str());
+          }
+        }
       } else if (line == "CAL|CLEAR") {
         phoneCalendarEventCount = 0;
         phoneCalendarSynced = false;
@@ -5165,8 +5501,152 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     return false;
   }
 
+  void refreshAppCatalogFromNetwork() {
+    if (WiFi.status() != WL_CONNECTED) {
+      appStoreStatus = "Wi-Fi desconectado";
+      return;
+    }
+
+    String catalogUrl = "https://raw.githubusercontent.com/";
+    catalogUrl += GITHUB_OWNER;
+    catalogUrl += "/";
+    catalogUrl += GITHUB_REPOSITORY;
+    catalogUrl += "/";
+    catalogUrl += APP_CATALOG_BRANCH;
+    catalogUrl += APP_CATALOG_PATH;
+    catalogUrl += "index.json";
+
+    WiFiClientSecure secureClient;
+    secureClient.setInsecure();
+    secureClient.setTimeout(10000);
+    HTTPClient http;
+    http.setTimeout(10000);
+    http.begin(secureClient, catalogUrl);
+    http.addHeader("User-Agent", "Smartwatch-OS");
+
+    int httpCode = http.GET();
+    if (httpCode != HTTP_CODE_OK) {
+      appStoreStatus = "Catalogo remoto indisponivel";
+      http.end();
+      return;
+    }
+    if (http.getSize() > 4096) {
+      appStoreStatus = "Indice remoto muito grande";
+      http.end();
+      return;
+    }
+
+    JsonDocument index;
+    DeserializationError error = deserializeJson(index, http.getStream());
+    http.end();
+    if (error || (index["api"] | 0) != 1 ||
+        !index["packages"].is<JsonArray>()) {
+      appStoreStatus = "Indice remoto invalido";
+      return;
+    }
+
+    JsonArray packageFiles = index["packages"].as<JsonArray>();
+    size_t downloaded = 0;
+    for (JsonVariant packageValue : packageFiles) {
+      if (downloaded >= APP_PACKAGE_LIMIT ||
+          !packageValue.is<const char*>()) {
+        break;
+      }
+      String packageFileName = packageValue.as<const char*>();
+      if (packageFileName.isEmpty() ||
+          packageFileName.length() > 48 ||
+          packageFileName.indexOf('/') >= 0 ||
+          !packageFileName.endsWith(".json")) {
+        continue;
+      }
+
+      String manifestUrl = "https://raw.githubusercontent.com/";
+      manifestUrl += GITHUB_OWNER;
+      manifestUrl += "/";
+      manifestUrl += GITHUB_REPOSITORY;
+      manifestUrl += "/";
+      manifestUrl += APP_CATALOG_BRANCH;
+      manifestUrl += APP_CATALOG_PATH;
+      manifestUrl += packageFileName;
+
+      WiFiClientSecure manifestClient;
+      manifestClient.setInsecure();
+      manifestClient.setTimeout(10000);
+      HTTPClient manifestHttp;
+      manifestHttp.setTimeout(10000);
+      manifestHttp.begin(manifestClient, manifestUrl);
+      manifestHttp.addHeader("User-Agent", "Smartwatch-OS");
+
+      int manifestCode = manifestHttp.GET();
+      if (manifestCode != HTTP_CODE_OK ||
+          manifestHttp.getSize() > 2048) {
+        manifestHttp.end();
+        continue;
+      }
+
+      JsonDocument manifest;
+      DeserializationError manifestError =
+        deserializeJson(manifest, manifestHttp.getStream());
+      manifestHttp.end();
+      if (manifestError) continue;
+
+      String appId = manifest["id"] | "";
+      if (!validateAppManifest(manifest, appId)) continue;
+
+      String destinationPath = "/apps/catalog/" + appId + ".json";
+      String temporaryPath = destinationPath + ".tmp";
+      manifestHttp.begin(manifestClient, manifestUrl);
+      manifestHttp.addHeader("User-Agent", "Smartwatch-OS");
+      manifestCode = manifestHttp.GET();
+      if (manifestCode != HTTP_CODE_OK ||
+          manifestHttp.getSize() > 2048) {
+        manifestHttp.end();
+        continue;
+      }
+      File destination = LittleFS.open(temporaryPath, "w");
+      if (!destination) {
+        manifestHttp.end();
+        continue;
+      }
+      WiFiClient* stream = manifestHttp.getStreamPtr();
+      uint8_t buffer[256];
+      bool copied = true;
+      size_t written = 0;
+      while (manifestHttp.connected() && written < 2048) {
+        size_t bytesRead = stream->readBytes(buffer, sizeof(buffer));
+        if (bytesRead == 0) break;
+        written += bytesRead;
+        if (written > 2048 ||
+            destination.write(buffer, bytesRead) != bytesRead) {
+          copied = false;
+          break;
+        }
+      }
+      destination.close();
+      manifestHttp.end();
+      if (!copied) {
+        LittleFS.remove(temporaryPath);
+        continue;
+      }
+      LittleFS.remove(destinationPath);
+      if (LittleFS.rename(temporaryPath, destinationPath)) {
+        ++downloaded;
+      } else {
+        LittleFS.remove(temporaryPath);
+      }
+    }
+
+    appStoreStatus = downloaded > 0
+      ? "Catalogo atualizado"
+      : "Catalogo remoto sem alteracoes";
+  }
+
   void loadAppCatalog() {
     appPackageCount = 0;
+    appStoreEnteredAt = millis();
+    appStorePulseRow = -1;
+    appStoreAnimationUntil = millis() + 300;
+    refreshAppCatalogFromNetwork();
     File catalogDirectory = LittleFS.open("/apps/catalog");
     if (!catalogDirectory || !catalogDirectory.isDirectory()) {
       appStoreStatus = "Catalogo nao encontrado";
@@ -5290,6 +5770,8 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     }
     entry.installed = true;
     appStoreStatus = entry.name + " instalado";
+    appStorePulseRow = static_cast<int>(packageIndex);
+    appStoreAnimationUntil = millis() + 900;
     Serial.printf("App Store: %s instalado.\n", entry.id.c_str());
     needsRedraw = true;
   }
@@ -5309,6 +5791,8 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       return;
     }
     entry.installed = false;
+    appStorePulseRow = static_cast<int>(packageIndex);
+    appStoreAnimationUntil = millis() + 900;
     size_t installedCount = 0;
     for (size_t i = 0; i < appPackageCount; ++i) {
       if (appPackages[i].installed) ++installedCount;
@@ -5611,7 +6095,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     lcd.setCursor(45, 70);
-    lcd.println("Pacotes locais seguros (API 1)");
+    lcd.println("Catalogo seguro remoto (API 1)");
+
+    unsigned long entranceElapsed =
+      millis() - appStoreEnteredAt;
+    int entranceOffset = entranceElapsed < 300UL
+      ? static_cast<int>((300UL - entranceElapsed) * 30UL / 300UL)
+      : 0;
 
     size_t firstPackage = appStorePage * 3;
     size_t visibleCount = firstPackage < appPackageCount
@@ -5619,11 +6109,16 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       : 0;
     for (size_t row = 0; row < visibleCount; ++row) {
       size_t i = firstPackage + row;
-      int y = 100 + static_cast<int>(row) * 92;
+      int y = 100 + static_cast<int>(row) * 92 + entranceOffset +
+               static_cast<int>(row) * 10;
       const AppPackageEntry& entry = appPackages[i];
       lcd.fillRoundRect(25, y, 360, 78, 14, 0x1082);
+      bool pulse = static_cast<int>(i) == appStorePulseRow &&
+                   millis() < appStoreAnimationUntil &&
+                   ((millis() / 120) % 2 == 0);
       lcd.drawRoundRect(25, y, 360, 78, 14,
-                        entry.installed ? TFT_GREEN : TFT_DARKGREY);
+                        pulse ? appearanceAccentColor()
+                              : (entry.installed ? TFT_GREEN : TFT_DARKGREY));
       lcd.fillCircle(56, y + 39, 19, 0x2104);
       drawMenuIcon(appIconIndexForPackage(entry.id), 56, y + 39, appearanceAccentColor());
       lcd.setTextColor(TFT_WHITE, 0x1082);
@@ -5654,6 +6149,12 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.print(">");
     lcd.setCursor(38, 465);
     lcd.print(appStoreStatus);
+    if (millis() < appStoreAnimationUntil &&
+        appStoreStatus.indexOf("Conectando") >= 0) {
+      size_t dotCount = ((millis() / 180) % 4);
+      lcd.setCursor(365, 465);
+      for (size_t dot = 0; dot < dotCount; ++dot) lcd.print(".");
+    }
     if (pageCount > 1) {
       lcd.setCursor(330, 465);
       lcd.print(appStorePage + 1);
@@ -5669,6 +6170,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setCursor(100, 32);
     lcd.println("Apps Instalados");
 
+    unsigned long entranceElapsed =
+      millis() - appStoreEnteredAt;
+    int entranceOffset = entranceElapsed < 300UL
+      ? static_cast<int>((300UL - entranceElapsed) * 30UL / 300UL)
+      : 0;
     size_t firstInstalled = installedAppsPage * 3;
     size_t installedIndex = 0;
     size_t row = 0;
@@ -5679,9 +6185,14 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       if (installedIndex++ < firstInstalled) {
         continue;
       }
-      int y = 100 + static_cast<int>(row) * 92;
+      int y = 100 + static_cast<int>(row) * 92 + entranceOffset +
+               static_cast<int>(row) * 10;
       lcd.fillRoundRect(30, y, 350, 78, 14, 0x1082);
-      lcd.drawRoundRect(30, y, 350, 78, 14, TFT_GREEN);
+      bool pulse = static_cast<int>(row) == appStorePulseRow &&
+                   millis() < appStoreAnimationUntil &&
+                   ((millis() / 120) % 2 == 0);
+      lcd.drawRoundRect(30, y, 350, 78, 14,
+                        pulse ? appearanceAccentColor() : TFT_GREEN);
       lcd.fillCircle(57, y + 39, 19, 0x2104);
       drawMenuIcon(appIconIndexForPackage(appPackages[i].id),
                    57, y + 39, TFT_GREEN);
@@ -6387,6 +6898,20 @@ void drawNotesEditor() {
         if (currentScreen == STATE_WELCOME) {
           handleWelcomeTouch(touchX, touchY);
           return;
+        }
+        if (currentScreen == STATE_WALLPAPERS &&
+            touchY >= 88 && touchY <= 412) {
+          int col = (touchX - 25) / 130;
+          int row = (touchY - 88) / 108;
+          if (col >= 0 && col < 3 && row >= 0 && row < 3) {
+            int index = row * 3 + col;
+            if (index >= 0 && index < WALLPAPER_COUNT) {
+              wallpaperIndex = index;
+              saveSettings();
+              needsRedraw = true;
+              return;
+            }
+          }
         }
         if (currentScreen == STATE_SNAKE) {
           handleSnakeTouch(touchX, touchY);

@@ -69,7 +69,9 @@ Em **Configuracoes**, use o atalho **ENERG** para ajustar o brilho, ativar Econo
 
 A quarta pagina do menu abre **Loja de Apps** e **Apps Instalados**. Os pacotes locais ficam em `data/apps/catalog/`; instalar copia o manifesto para `/apps/installed/` no LittleFS e desinstalar remove essa copia. O firmware valida a API e o identificador antes da instalacao. Pacotes `builtin` aceitam somente alvos explicitamente permitidos; pacotes `card` exibem texto sem executar codigo.
 
-Esta etapa e um gerenciador local: os tres pacotes de exemplo chamam funcionalidades que ja estao no firmware. Portanto, instalar/desinstalar controla a disponibilidade, mas ainda nao reduz o tamanho do firmware. O catalogo remoto e o download pela rede ainda dependem da configuracao de Wi-Fi e serao uma etapa posterior; nao instale executaveis arbitrarios. Regravar `littlefs.bin` substitui os dados existentes, incluindo os pacotes instalados.
+O catalogo remoto usa `data/apps/catalog/index.json` no GitHub. Ao abrir a Loja com Wi-Fi conectado, o firmware baixa os manifestos HTTPS permitidos para `/apps/catalog/` e valida API 1, identificador e tipo antes de usar. O app Companion pode enviar SSID e senha ao relogio por BLE; as credenciais ficam salvas no NVS. Os tres pacotes atuais continuam como `builtin` seguros e chamam funcionalidades ja presentes no firmware; o sistema nao baixa nem executa binarios arbitrarios. Regravar `littlefs.bin` substitui os dados existentes, incluindo os pacotes instalados.
+
+Em **Visual** existem oito variaçoes de mostrador digital e analogico. A tela **Wallpapers** oferece nove temas gerados no firmware e aplica o tema selecionado ao mostrador.
 
 ## Bloco de notas
 

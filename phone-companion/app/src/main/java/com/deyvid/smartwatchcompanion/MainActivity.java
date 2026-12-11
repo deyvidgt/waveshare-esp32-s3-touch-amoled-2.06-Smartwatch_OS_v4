@@ -24,10 +24,13 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -36,6 +39,8 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_CALENDAR = 2;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView statusText;
+    private EditText wifiSsidInput;
+    private EditText wifiPasswordInput;
     private BluetoothLeScanner scanner;
     private boolean scanning;
 
@@ -92,6 +97,21 @@ public final class MainActivity extends Activity {
         content.addView(statusText, matchWrap());
 
         addButton(content, "Conectar ao relogio", this::requestBluetoothAndScan);
+        TextView wifiTitle = new TextView(this);
+        wifiTitle.setText("Wi-Fi para Loja de Apps");
+        wifiTitle.setTextSize(17);
+        wifiTitle.setPadding(0, 18, 0, 8);
+        content.addView(wifiTitle, matchWrap());
+        wifiSsidInput = new EditText(this);
+        wifiSsidInput.setHint("Nome da rede (SSID)");
+        content.addView(wifiSsidInput, matchWrap());
+        wifiPasswordInput = new EditText(this);
+        wifiPasswordInput.setHint("Senha do Wi-Fi");
+        wifiPasswordInput.setInputType(
+                android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        content.addView(wifiPasswordInput, matchWrap());
+        addButton(content, "Enviar Wi-Fi ao relogio", this::sendWifiCredentials);
         addButton(content, "Autorizar notificacoes", this::openNotificationAccess);
         addButton(content, "Sincronizar agenda (7 dias)", this::requestCalendarAndSync);
         addButton(content, "Parar alerta do telefone", this::stopPhoneAlarm);
@@ -255,6 +275,34 @@ public final class MainActivity extends Activity {
         Intent intent = new Intent(this, WatchCompanionService.class);
         intent.setAction(WatchCompanionService.ACTION_STOP_ALARM);
         startCompanionService(intent);
+    }
+
+    private void sendWifiCredentials() {
+        if (wifiSsidInput == null || wifiPasswordInput == null) return;
+        String ssid = wifiSsidInput.getText().toString().trim();
+        String password = wifiPasswordInput.getText().toString();
+        if (ssid.isEmpty()) {
+            statusText.setText("Informe o nome da rede Wi-Fi.");
+            return;
+        }
+        if (ssid.length() > 32 || password.length() > 63) {
+            statusText.setText("SSID ou senha Wi-Fi excedem o limite.");
+            return;
+        }
+        try {
+            String encodedSsid =
+                    URLEncoder.encode(ssid, StandardCharsets.UTF_8.name());
+            String encodedPassword =
+                    URLEncoder.encode(password, StandardCharsets.UTF_8.name());
+            Intent intent = new Intent(this, WatchCompanionService.class);
+            intent.setAction(WatchCompanionService.ACTION_SEND_LINE);
+            intent.putExtra(WatchCompanionService.EXTRA_LINE,
+                    "WIFI|" + encodedSsid + "|" + encodedPassword);
+            startCompanionService(intent);
+            statusText.setText("Credenciais Wi-Fi enviadas ao relogio.");
+        } catch (java.io.UnsupportedEncodingException exception) {
+            statusText.setText("Falha ao codificar credenciais Wi-Fi.");
+        }
     }
 
     private void startCompanionService(Intent intent) {
