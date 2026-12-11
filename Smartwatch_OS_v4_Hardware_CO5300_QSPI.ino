@@ -1,13 +1,18 @@
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
+#include <ESP_I2S.h>
+#include <math.h>
 #include <WiFi.h>
 #include <time.h>
+#include <sys/time.h>
 #include <FS.h>
 #include <LittleFS.h>
 #include <Wire.h>
 #include <Preferences.h>
 #include <ArduinoOTA.h>
 #include <BLE.h>
+#include <hid/HIDTypes.h>
+#include <SensorQMI8658.hpp>
 #include <OpenFontRender.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -90,6 +95,7 @@ static FontAwareCanvas &lcd = *displayCanvas;
 
 // Estados do Sistema (Firmware Totalmente Integrado com LittleFS, IMU, I2S, Toque CST816T e NTP/BLE)
 enum AppState {
+  STATE_WELCOME,
   STATE_MENU,
   STATE_MEDIA_PLAYER,
   STATE_WIFI_ANALYZER,
@@ -107,7 +113,10 @@ enum AppState {
   STATE_CONNECTIVITY,
   STATE_POWER_SAVING,
   STATE_BRIGHTNESS_CTRL,
+  STATE_APPEARANCE_SETTINGS,
+  STATE_DATE_TIME_SETTINGS,
   STATE_SOUND_CTRL,
+  STATE_NOTIFICATION_SETTINGS,
   STATE_SCREEN_TIMEOUT,
   STATE_WEATHER,
   STATE_FLASHLIGHT,
@@ -119,9 +128,11 @@ enum AppState {
   // 6 Novas Super Funcionalidades Definitivas
   STATE_HEARTRATE_SPO2,
   STATE_GPS_TRACKER,
+  STATE_AIR_MOUSE,
   STATE_BLE_NOTIFICATIONS,
   STATE_UNIT_CONVERTER,
   STATE_VOICE_NOTES,
+  STATE_NOTE_EDITOR,
   STATE_SOS_FLASHLIGHT,
   // 35º Módulo: Afinador de Instrumentos Musical
   STATE_INSTRUMENT_TUNER,
@@ -135,14 +146,24 @@ enum AppState {
   // Novas Escolhas (2 e 4): Radar Wi-Fi Sniffer e Bússola Astronômica / Sol-Lua
   STATE_WIFI_SNIFFER,
   STATE_ASTRO_COMPASS,
+  STATE_BLEEP_MIXER,
+  STATE_GPS_VIEWER,
+  STATE_I2C_SCANNER,
+  STATE_SNAKE,
+  STATE_GAME_2048,
+  STATE_TAMAGOTCHI,
+  STATE_APP_STORE,
+  STATE_INSTALLED_APPS,
+  STATE_INSTALLED_PACKAGE,
   STATE_WATCH_FACE,
   STATE_CONTROL_CENTER,
   STATE_AOD
 };
 
 AppState currentScreen = STATE_MENU;
+AppState nameEditReturnScreen = STATE_WELCOME;
 
-static const char* FIRMWARE_VERSION = "4.1.7";
+static const char* FIRMWARE_VERSION = "4.1.15";
 static const char* GITHUB_OWNER = "deyvidgt";
 static const char* GITHUB_REPOSITORY = "waveshare-esp32-s3-touch-amoled-2.06-Smartwatch_OS_v4";
 static const char* FIRMWARE_ASSET_NAME = "Smartwatch_OS_v4_Hardware_CO5300_QSPI.bin";
@@ -152,11 +173,21 @@ int screenBrightness = 180;
 int soundLevel = 75;
 bool powerSavingMode = false;
 int screenTimeoutSeconds = 15;
+long timezoneOffsetSeconds = -3 * 3600;
+int appearanceColorIndex = 0;
+int watchFaceStyle = 0;
 unsigned long lastActivityTime = 0;
 bool screenIsOff = false;
+String userName = "";
+String nameInput = "";
+String nameStatus = "";
+bool editingUserName = false;
+static constexpr size_t USERNAME_MAX_LENGTH = 18;
 
 // Protótipos
 void drawMenu();
+void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color);
+void drawPageTabIcon(int page, int centerX, int centerY, uint16_t color);
 void drawMediaPlayer();
 void drawWifiAnalyzer();
 void drawWallpapers();
@@ -173,7 +204,10 @@ void drawAbout();
 void drawConnectivity();
 void drawPowerSaving();
 void drawBrightnessCtrl();
+void drawAppearanceSettings();
+void drawDateTimeSettings();
 void drawSoundCtrl();
+void drawNotificationSettings();
 void drawScreenTimeout();
 void drawWeather();
 void drawFlashlight();
@@ -187,6 +221,7 @@ void drawGpsTracker();
 void drawBleNotifications();
 void drawUnitConverter();
 void drawVoiceNotes();
+void drawNotesEditor();
 void drawSosFlashlight();
 void drawInstrumentTuner();
 void drawBtScanner();
@@ -196,14 +231,84 @@ void drawEnvMonitor();
 void drawEmfMeter();
 void drawWifiSniffer();
 void drawAstroCompass();
+void drawBleepMixer();
+void drawGpsViewer();
+void drawI2CScanner();
+void drawSnakeGame();
+void draw2048Game();
+void drawTamagotchi();
+void drawAppStore();
+void drawInstalledApps();
+void drawInstalledPackage();
 void drawWatchFace();
 void drawControlCenter();
 void drawAod();
 void drawScreenTransition();
+void drawWelcomeKey(int x, int y, int width, int height, const char* label);
+void appendNameCharacter(const char* text);
+void deleteNameCharacter();
+void saveUserName();
+void handleWelcomeTouch(uint16_t touchX, uint16_t touchY);
+void scanI2CDevices();
+void updateGpsReceiver();
+void initializeDateTimeDraft();
+void adjustDateTimeField(int field, int direction);
+void saveDateTimeDraft();
+void requestNtpSync();
+bool initializeBleepAudio();
+void playBleepTone(uint16_t frequency);
+void loadAppCatalog();
+void installAppPackage(size_t packageIndex);
+void uninstallAppPackage(size_t packageIndex);
+void launchInstalledPackage(const String& appId);
 void drawTypography(uint8_t size, uint16_t color, uint16_t background,
                     int x, int y, const char* text);
 bool loadSelectedFont();
 void selectFont(int direction);
+void resetSnakeGame();
+void updateSnakeGame();
+void setSnakeDirection(int dx, int dy);
+void reset2048Game();
+void move2048Game(int direction);
+void spawn2048Tile();
+void loadTamagotchi();
+void saveTamagotchi();
+void updateTamagotchi(unsigned long now);
+void handleSnakeTouch(uint16_t touchX, uint16_t touchY);
+void handle2048Touch(uint16_t touchX, uint16_t touchY);
+void handleTamagotchiTouch(uint16_t touchX, uint16_t touchY);
+void handleNotesListTouch(uint16_t touchX, uint16_t touchY);
+void handleNotesEditorTouch(uint16_t touchX, uint16_t touchY);
+bool initializeAirMouseSensor();
+void updateAirMouse(unsigned long now);
+void sendAirMouseReport(uint8_t buttons, int8_t x, int8_t y, int8_t wheel);
+void drawAirMouse();
+void loadNotes();
+void openNoteEditor(int noteIndex);
+void saveNoteDraft();
+void deleteNote(int noteIndex);
+void appendNoteText(const char* text);
+void removeLastNoteCharacter();
+size_t noteCharacterCount(const String& text);
+String noteTextSlice(const String& text, size_t start, size_t count);
+
+static const uint16_t APPEARANCE_ACCENT_COLORS[] = {
+  0x07FF, 0x07E0, 0xFDA0, 0xF81F, 0x001F, 0xFFE0
+};
+static const char* const APPEARANCE_COLOR_NAMES[] = {
+  "Ciano", "Verde", "Laranja", "Rosa", "Azul", "Amarelo"
+};
+static const char* const WATCH_FACE_STYLE_NAMES[] = {
+  "Painel", "Minimalista", "Analogico"
+};
+static constexpr int APPEARANCE_COLOR_COUNT =
+  sizeof(APPEARANCE_ACCENT_COLORS) / sizeof(APPEARANCE_ACCENT_COLORS[0]);
+static constexpr int WATCH_FACE_STYLE_COUNT =
+  sizeof(WATCH_FACE_STYLE_NAMES) / sizeof(WATCH_FACE_STYLE_NAMES[0]);
+
+uint16_t appearanceAccentColor() {
+  return APPEARANCE_ACCENT_COLORS[appearanceColorIndex];
+}
 void checkForFirmwareUpdate();
 void installFirmwareUpdate();
 void handleTouchCST816T();
@@ -221,6 +326,36 @@ AppState previousScreen = STATE_MENU;
 int menuPage = 0;
 int menuSelectedTile = -1;
 unsigned long menuSelectionUntil = 0;
+static constexpr int SNAKE_COLUMNS = 12;
+static constexpr int SNAKE_ROWS = 9;
+static constexpr int SNAKE_MAX_LENGTH = SNAKE_COLUMNS * SNAKE_ROWS;
+int snakeX[SNAKE_MAX_LENGTH];
+int snakeY[SNAKE_MAX_LENGTH];
+int snakeLength = 0;
+int snakeDirectionX = 1;
+int snakeDirectionY = 0;
+int snakeFoodX = 0;
+int snakeFoodY = 0;
+int snakeScore = 0;
+int snakeBestScore = 0;
+bool snakeGameOver = false;
+unsigned long lastSnakeMove = 0;
+uint16_t game2048Board[4][4] = {};
+int game2048Score = 0;
+int game2048BestScore = 0;
+bool game2048Over = false;
+int petHunger = 75;
+int petHappiness = 75;
+int petEnergy = 80;
+int petCleanliness = 80;
+unsigned long lastPetUpdate = 0;
+static constexpr int NOTE_COUNT = 8;
+static constexpr size_t NOTE_MAX_CHARACTERS = 120;
+String userNotes[NOTE_COUNT];
+String noteDraft;
+String noteStatus;
+int selectedNoteIndex = -1;
+bool notesUppercase = false;
 bool aodEnabled = true;
 bool bluetoothEnabled = true;
 bool theaterMode = false;
@@ -229,6 +364,107 @@ unsigned long menuPageAnimationUntil = 0;
 int menuPageAnimationDirection = 0;
 Preferences preferences;
 BLEServer bleServer;
+HardwareSerial gpsSerial(1);
+I2SClass bleepI2S;
+SensorQMI8658 airMouseImu;
+BLEHIDDevice* bleHidDevice = nullptr;
+BLECharacteristic airMouseInputReport;
+volatile bool airMouseClientConnected = false;
+bool airMouseSensorReady = false;
+bool airMouseEnabled = false;
+float airMouseSensitivity = 5.0f;
+float airMouseRemainderX = 0.0f;
+float airMouseRemainderY = 0.0f;
+float airMouseLastSampleX = 0.0f;
+float airMouseLastSampleY = 0.0f;
+unsigned long airMouseLastSampleMillis = 0;
+unsigned long airMouseClickReleaseAt = 0;
+uint8_t airMouseButtons = 0;
+struct __attribute__((packed)) AirMouseReport {
+  uint8_t buttons;
+  int8_t x;
+  int8_t y;
+  int8_t wheel;
+};
+static const uint8_t AIR_MOUSE_REPORT_MAP[] = {
+  USAGE_PAGE(1), 0x01,
+  USAGE(1), 0x02,
+  COLLECTION(1), 0x01,
+  REPORT_ID(1), 0x01,
+  USAGE(1), 0x01,
+  COLLECTION(1), 0x00,
+  USAGE_PAGE(1), 0x09,
+  USAGE_MINIMUM(1), 0x01,
+  USAGE_MAXIMUM(1), 0x03,
+  LOGICAL_MINIMUM(1), 0x00,
+  LOGICAL_MAXIMUM(1), 0x01,
+  REPORT_SIZE(1), 0x01,
+  REPORT_COUNT(1), 0x03,
+  HIDINPUT(1), 0x02,
+  REPORT_SIZE(1), 0x05,
+  REPORT_COUNT(1), 0x01,
+  HIDINPUT(1), 0x01,
+  USAGE_PAGE(1), 0x01,
+  USAGE(1), 0x30,
+  USAGE(1), 0x31,
+  LOGICAL_MINIMUM(1), 0x81,
+  LOGICAL_MAXIMUM(1), 0x7F,
+  REPORT_SIZE(1), 0x08,
+  REPORT_COUNT(1), 0x02,
+  HIDINPUT(1), 0x06,
+  USAGE(1), 0x38,
+  LOGICAL_MINIMUM(1), 0x81,
+  LOGICAL_MAXIMUM(1), 0x7F,
+  REPORT_SIZE(1), 0x08,
+  REPORT_COUNT(1), 0x01,
+  HIDINPUT(1), 0x06,
+  END_COLLECTION(0),
+  END_COLLECTION(0)
+};
+String gpsLine;
+String gpsLatitude = "--";
+String gpsLongitude = "--";
+String gpsSpeed = "--";
+String gpsSatellites = "--";
+bool gpsFix = false;
+unsigned long gpsLastFixMillis = 0;
+static constexpr size_t GPS_SATELLITE_LIMIT = 24;
+uint16_t gpsSatelliteIds[GPS_SATELLITE_LIMIT] = {};
+uint8_t gpsSatelliteElevations[GPS_SATELLITE_LIMIT] = {};
+uint16_t gpsSatelliteAzimuths[GPS_SATELLITE_LIMIT] = {};
+uint8_t gpsSatelliteSnr[GPS_SATELLITE_LIMIT] = {};
+char gpsSatelliteSystems[GPS_SATELLITE_LIMIT][3] = {};
+unsigned long gpsSatelliteLastSeen[GPS_SATELLITE_LIMIT] = {};
+size_t gpsSatelliteCount = 0;
+unsigned long gpsLastSatelliteUpdate = 0;
+size_t gpsSatellitePage = 0;
+uint8_t i2cAddresses[32];
+size_t i2cAddressCount = 0;
+bool i2cScanOverflow = false;
+bool bleepAudioReady = false;
+bool bleepI2SStarted = false;
+bool bleepMuted = false;
+bool notificationsEnabled = true;
+bool notificationSoundsEnabled = true;
+String notificationSettingsStatus = "Preferencias salvas";
+struct tm dateTimeDraft = {};
+String dateTimeStatus = "Ajuste manual disponivel";
+String bleepStatus = "Toque em um pad";
+struct AppPackageEntry {
+  String id;
+  String name;
+  String version;
+  String description;
+  String catalogPath;
+  bool installed;
+};
+static constexpr size_t APP_PACKAGE_LIMIT = 8;
+AppPackageEntry appPackages[APP_PACKAGE_LIMIT];
+size_t appPackageCount = 0;
+size_t appStorePage = 0;
+size_t installedAppsPage = 0;
+String appStoreStatus = "Catalogo local";
+String selectedPackageId = "";
 uint8_t *trueTypeFontData = nullptr;
 size_t trueTypeFontSize = 0;
 struct FontOption {
@@ -253,6 +489,17 @@ String remoteFirmwareUrl = "";
 String updateStatusMessage = "Nao verificado";
 bool updateAvailable = false;
 
+int effectiveScreenBrightness() {
+  int brightness = screenBrightness;
+  if (powerSavingMode) brightness = min(brightness, 60);
+  if (theaterMode) brightness = min(brightness, 20);
+  return brightness;
+}
+
+void applyScreenBrightness() {
+  displayPanel->setBrightness(effectiveScreenBrightness());
+}
+
 void setScreen(AppState nextScreen) {
   if (nextScreen != currentScreen) {
     previousScreen = currentScreen;
@@ -266,10 +513,16 @@ void saveSettings() {
   preferences.putInt("brightness", screenBrightness);
   preferences.putInt("sound", soundLevel);
   preferences.putInt("timeout", screenTimeoutSeconds);
+  preferences.putLong("timezone", timezoneOffsetSeconds);
   preferences.putInt("font", selectedFontIndex);
+  preferences.putInt("appearance_color", appearanceColorIndex);
+  preferences.putInt("watch_face_style", watchFaceStyle);
   preferences.putBool("power_save", powerSavingMode);
   preferences.putBool("aod", aodEnabled);
   preferences.putBool("bluetooth", bluetoothEnabled);
+  preferences.putBool("sound_muted", bleepMuted);
+  preferences.putBool("notifications", notificationsEnabled);
+  preferences.putBool("notify_sound", notificationSoundsEnabled);
 }
 
 void checkForFirmwareUpdate() {
@@ -607,7 +860,7 @@ void FontAwareCanvas::drawFontGlyph() {
 }
 
 void drawScreenTransition() {
-  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2, 286, TFT_CYAN);
+  lcd.drawCircle(LCD_WIDTH / 2, LCD_HEIGHT / 2, 286, appearanceAccentColor());
   lcd.flush();
   screenTransitionUntil = 0;
 }
@@ -632,6 +885,7 @@ void drawTypography(uint8_t size, uint16_t color, uint16_t background,
 void renderCurrentScreen() {
   lcd.fillScreen(TFT_BLACK);
   switch (currentScreen) {
+    case STATE_WELCOME: drawWelcomeScreen(); break;
     case STATE_MENU: drawMenu(); break;
     case STATE_MEDIA_PLAYER: drawMediaPlayer(); break;
     case STATE_WIFI_ANALYZER: drawWifiAnalyzer(); break;
@@ -649,7 +903,10 @@ void renderCurrentScreen() {
     case STATE_CONNECTIVITY: drawConnectivity(); break;
     case STATE_POWER_SAVING: drawPowerSaving(); break;
     case STATE_BRIGHTNESS_CTRL: drawBrightnessCtrl(); break;
+    case STATE_APPEARANCE_SETTINGS: drawAppearanceSettings(); break;
+    case STATE_DATE_TIME_SETTINGS: drawDateTimeSettings(); break;
     case STATE_SOUND_CTRL: drawSoundCtrl(); break;
+    case STATE_NOTIFICATION_SETTINGS: drawNotificationSettings(); break;
     case STATE_SCREEN_TIMEOUT: drawScreenTimeout(); break;
     case STATE_WEATHER: drawWeather(); break;
     case STATE_FLASHLIGHT: drawFlashlight(); break;
@@ -660,9 +917,11 @@ void renderCurrentScreen() {
     case STATE_BLE_MEDIA_CTRL: drawBleMediaCtrl(); break;
     case STATE_HEARTRATE_SPO2: drawHeartRateSpO2(); break;
     case STATE_GPS_TRACKER: drawGpsTracker(); break;
+    case STATE_AIR_MOUSE: drawAirMouse(); break;
     case STATE_BLE_NOTIFICATIONS: drawBleNotifications(); break;
     case STATE_UNIT_CONVERTER: drawUnitConverter(); break;
     case STATE_VOICE_NOTES: drawVoiceNotes(); break;
+    case STATE_NOTE_EDITOR: drawNotesEditor(); break;
     case STATE_SOS_FLASHLIGHT: drawSosFlashlight(); break;
     case STATE_INSTRUMENT_TUNER: drawInstrumentTuner(); break;
     case STATE_BT_SCANNER: drawBtScanner(); break;
@@ -672,6 +931,15 @@ void renderCurrentScreen() {
     case STATE_EMF_METER: drawEmfMeter(); break;
     case STATE_WIFI_SNIFFER: drawWifiSniffer(); break;
     case STATE_ASTRO_COMPASS: drawAstroCompass(); break;
+    case STATE_BLEEP_MIXER: drawBleepMixer(); break;
+    case STATE_GPS_VIEWER: drawGpsViewer(); break;
+    case STATE_I2C_SCANNER: drawI2CScanner(); break;
+    case STATE_SNAKE: drawSnakeGame(); break;
+    case STATE_GAME_2048: draw2048Game(); break;
+    case STATE_TAMAGOTCHI: drawTamagotchi(); break;
+    case STATE_APP_STORE: drawAppStore(); break;
+    case STATE_INSTALLED_APPS: drawInstalledApps(); break;
+    case STATE_INSTALLED_PACKAGE: drawInstalledPackage(); break;
     case STATE_WATCH_FACE: drawWatchFace(); break;
     case STATE_CONTROL_CENTER: drawControlCenter(); break;
     case STATE_AOD: drawAod(); break;
@@ -687,6 +955,7 @@ void loop() {
   unsigned long now = millis();
   ArduinoOTA.handle();
   handleTouchCST816T();
+  updateAirMouse(now);
 
   // Timeout de tela sem bloquear o loop
   if (!screenIsOff && (now - lastActivityTime > (unsigned long)(screenTimeoutSeconds * 1000UL))) {
@@ -710,7 +979,7 @@ void loop() {
 
     if (screenIsOff) {
       screenIsOff = false;
-      displayPanel->setBrightness(screenBrightness);
+      applyScreenBrightness();
       setScreen(STATE_WATCH_FACE);
       needsRedraw = true;
       continue;
@@ -732,7 +1001,7 @@ void loop() {
       case 'c': setScreen(STATE_SETTINGS); break;
       case 'd': setScreen(STATE_ABOUT); break;
       case 'e': setScreen(STATE_CONNECTIVITY); break;
-      case 'f': setScreen(STATE_POWER_SAVING); break;
+      case 'f': setScreen(STATE_BRIGHTNESS_CTRL); break;
       case 'g': setScreen(STATE_BRIGHTNESS_CTRL); break;
       case 'h': setScreen(STATE_SOUND_CTRL); break;
       case 'i': setScreen(STATE_SCREEN_TIMEOUT); break;
@@ -744,7 +1013,12 @@ void loop() {
       case 'o': setScreen(STATE_REAL_COMPASS); break;
       case 'p': setScreen(STATE_BLE_MEDIA_CTRL); break;
       case 'q': setScreen(STATE_HEARTRATE_SPO2); break;
-      case 'r': setScreen(STATE_GPS_TRACKER); break;
+      case 'r': setScreen(STATE_GPS_VIEWER); break;
+      case 'B': setScreen(STATE_BLEEP_MIXER); break;
+      case 'G': setScreen(STATE_GPS_VIEWER); break;
+      case 'I': setScreen(STATE_I2C_SCANNER); scanI2CDevices(); needsRedraw = true; break;
+      case 'A': loadAppCatalog(); setScreen(STATE_APP_STORE); break;
+      case 'M': loadAppCatalog(); setScreen(STATE_INSTALLED_APPS); break;
       case 's': setScreen(STATE_BLE_NOTIFICATIONS); break;
       case 't': setScreen(STATE_UNIT_CONVERTER); break;
       case 'u': setScreen(STATE_VOICE_NOTES); break;
@@ -763,7 +1037,7 @@ void loop() {
       case '+':
         if (currentScreen == STATE_BRIGHTNESS_CTRL) {
           screenBrightness = min(255, screenBrightness + 25);
-          displayPanel->setBrightness(screenBrightness);
+          applyScreenBrightness();
           needsRedraw = true;
           saveSettings();
         } else if (currentScreen == STATE_SOUND_CTRL) {
@@ -779,8 +1053,8 @@ void loop() {
 
       case '-':
         if (currentScreen == STATE_BRIGHTNESS_CTRL) {
-          screenBrightness = max(10, screenBrightness - 25);
-          displayPanel->setBrightness(screenBrightness);
+          screenBrightness = max(0, screenBrightness - 25);
+          applyScreenBrightness();
           needsRedraw = true;
           saveSettings();
         } else if (currentScreen == STATE_SOUND_CTRL) {
@@ -796,14 +1070,29 @@ void loop() {
     }
   }
 
+  if (!screenIsOff && currentScreen == STATE_SNAKE &&
+      !snakeGameOver && now - lastSnakeMove >= 280UL) {
+    updateSnakeGame();
+  }
+
   // Atualização periódica leve apenas para telas dinâmicas (sem delay)
   if (!screenIsOff && (now - lastPeriodicUpdate >= 1000UL)) {
     lastPeriodicUpdate = now;
+    if (currentScreen == STATE_GPS_VIEWER ||
+        currentScreen == STATE_GPS_TRACKER) {
+      updateGpsReceiver();
+      needsRedraw = true;
+    }
     if (currentScreen == STATE_STOPWATCH || currentScreen == STATE_STEP_COUNTER || currentScreen == STATE_COMPASS ||
         currentScreen == STATE_WATCH_FACE) {
       needsRedraw = true;
     }
+    if (currentScreen == STATE_AIR_MOUSE) {
+      needsRedraw = true;
+    }
   }
+
+  updateTamagotchi(now);
 
   if (screenIsOff && currentScreen == STATE_AOD &&
       (now - lastAodUpdate >= 60000UL)) {
@@ -821,23 +1110,43 @@ void setup() {
   delay(1000);
 
   preferences.begin("smartwatch", false);
-  screenBrightness = preferences.getInt("brightness", 180);
-  soundLevel = preferences.getInt("sound", 75);
-  screenTimeoutSeconds = preferences.getInt("timeout", 15);
+  randomSeed(micros());
+  loadNotes();
+  screenBrightness = constrain(preferences.getInt("brightness", 180), 0, 255);
+  soundLevel = constrain(preferences.getInt("sound", 75), 0, 100);
+  bleepMuted = preferences.getBool("sound_muted", false);
+  notificationsEnabled = preferences.getBool("notifications", true);
+  notificationSoundsEnabled = preferences.getBool("notify_sound", true);
+  screenTimeoutSeconds = constrain(preferences.getInt("timeout", 15), 5, 60);
   powerSavingMode = preferences.getBool("power_save", false);
   aodEnabled = preferences.getBool("aod", true);
+  timezoneOffsetSeconds = constrain(
+    preferences.getLong("timezone", -3L * 3600L),
+    -12L * 3600L, 14L * 3600L);
+  appearanceColorIndex = constrain(
+    preferences.getInt("appearance_color", 0), 0, APPEARANCE_COLOR_COUNT - 1);
+  watchFaceStyle = constrain(
+    preferences.getInt("watch_face_style", 0), 0, WATCH_FACE_STYLE_COUNT - 1);
+  snakeBestScore = max(
+    0, static_cast<int>(preferences.getInt("snake_best", 0)));
+  game2048BestScore = max(
+    0, static_cast<int>(preferences.getInt("2048_best", 0)));
+  loadTamagotchi();
   bluetoothEnabled = preferences.getBool("bluetooth", true);
+  userName = preferences.getString("username", "");
+  nameInput = userName;
+  editingUserName = userName.isEmpty();
   selectedFontIndex = preferences.getInt("font", 0);
   if (selectedFontIndex < 0 || selectedFontIndex >= FONT_OPTION_COUNT) {
     selectedFontIndex = 0;
   }
-  displayPanel->setBrightness(screenBrightness);
+  applyScreenBrightness();
 
   // Inicialização do display CO5300 por QSPI
   if (!lcd.begin()) {
     Serial.println("Falha ao inicializar o display CO5300.");
   }
-  displayPanel->setBrightness(screenBrightness);
+  applyScreenBrightness();
   lcd.fillScreen(TFT_BLACK);
   lcd.flush();
 
@@ -847,15 +1156,20 @@ void setup() {
     fontStatus = "LittleFS indisponivel";
   } else {
     Serial.println("LittleFS montado com sucesso!");
+    LittleFS.mkdir("/apps");
+    LittleFS.mkdir("/apps/installed");
     loadSelectedFont();
   }
 
   // Inicialização do barramento I2C para Sensores (IMU / Acelerômetro / Toque CST816T)
   Wire.begin(IIC_SDA, IIC_SCL);
   Serial.println("Barramento I2C inicializado para sensores e toque.");
+  airMouseSensorReady = initializeAirMouseSensor();
+  gpsLine.reserve(96);
+  gpsSerial.begin(9600, SERIAL_8N1, 44, 43);
 
   // Configuração NTP inicial
-  configTime(-3 * 3600, 0, "pool.ntp.org", "time.nist.gov");
+  configTime(timezoneOffsetSeconds, 0, "pool.ntp.org", "time.nist.gov");
   ArduinoOTA.setHostname("smartwatch-os-v4");
   ArduinoOTA.begin();
 
@@ -867,28 +1181,49 @@ void setup() {
     if (!bleStatus) {
       Serial.printf("Erro ao iniciar BLE: %s\n", bleStatus.toString());
     } else {
+      BLESecurity security = BLE.getSecurity();
+      security.setIOCapability(BLEIOCapability::NoInputNoOutput);
+      security.setAuthenticationMode(true, false, true);
       bleServer = BLE.createServer();
+      bleServer.onConnect([](BLEServer&, const BLEConnInfo&) {
+        airMouseClientConnected = true;
+      });
+      bleServer.onDisconnect([](BLEServer&, const BLEConnInfo&, uint8_t) {
+        airMouseClientConnected = false;
+        airMouseEnabled = false;
+        airMouseButtons = 0;
+        BLE.startAdvertising();
+      });
       BLEService uartService = bleServer.createService(uartServiceUuid);
       BLECharacteristic txCharacteristic = uartService.createCharacteristic(
         txCharacteristicUuid,
         BLEProperty::Notify,
         BLEPermission::ReadOpen);
       txCharacteristic.setValue("READY");
+      bleHidDevice = new BLEHIDDevice(bleServer);
+      if (bleHidDevice) {
+        bleHidDevice->manufacturer("Smartwatch OS");
+        bleHidDevice->pnp(0x02, 0x303A, 0x0001, 0x0100);
+        bleHidDevice->hidInfo(0x00, 0x01);
+        bleHidDevice->reportMap(AIR_MOUSE_REPORT_MAP,
+                                sizeof(AIR_MOUSE_REPORT_MAP));
+        bleHidDevice->setBatteryLevel(100);
+        airMouseInputReport = bleHidDevice->inputReport(1);
+      } else {
+        Serial.println("BLE HID indisponivel: falha ao alocar o dispositivo.");
+      }
       bleServer.start();
       BLEAdvertising advertising = BLE.getAdvertising();
       advertising.addServiceUUID(uartServiceUuid);
+      advertising.setAppearance(BLE_APPEARANCE_HID_MOUSE);
       advertising.setScanResponse(true);
       BLE.startAdvertising();
     }
   }
 
-  // Exibir tela de boas-vindas animada ao ligar o relógio
-  drawWelcomeScreen();
-  lcd.flush();
-  delay(2000);  // Exibe por 2 segundos antes de ir ao Hub principal
-
   lastActivityTime = millis();
-  currentScreen = STATE_WATCH_FACE;
+  currentScreen = STATE_WELCOME;
+  previousScreen = STATE_WELCOME;
   needsRedraw = true;
 }
 
@@ -917,7 +1252,7 @@ void drawStatusBar() {
     }
 
     // Indicador de Conexão Wi-Fi / BT
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setCursor(180, 10);
     lcd.println(WiFi.status() == WL_CONNECTED ? "Wi-Fi" : "Offline");
 
@@ -925,6 +1260,342 @@ void drawStatusBar() {
     lcd.setTextColor(TFT_GREEN, TFT_BLACK);
     lcd.setCursor(330, 10);
     lcd.println("78% (4d)");
+  }
+
+  void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color) {
+    int x = centerX;
+    int y = centerY;
+    switch (appIndex) {
+      case 0:
+        lcd.drawLine(x - 10, y - 10, x - 10, y + 10, color);
+        lcd.drawLine(x - 4, y - 10, x - 4, y + 10, color);
+        lcd.drawLine(x + 2, y - 10, x + 12, y - 4, color);
+        lcd.drawLine(x + 12, y - 4, x + 2, y + 2, color);
+        lcd.drawLine(x + 2, y + 2, x + 12, y + 8, color);
+        lcd.drawLine(x + 12, y + 8, x + 2, y + 14, color);
+        break;
+      case 1:
+        lcd.drawRoundRect(x - 12, y - 10, 24, 20, 3, color);
+        lcd.drawCircle(x + 6, y - 5, 2, color);
+        lcd.drawLine(x - 9, y + 7, x - 2, y, color);
+        lcd.drawLine(x - 2, y, x + 2, y + 4, color);
+        lcd.drawLine(x + 2, y + 4, x + 6, y - 1, color);
+        lcd.drawLine(x + 6, y - 1, x + 10, y + 7, color);
+        break;
+      case 2:
+        lcd.drawCircle(x - 5, y, 6, color);
+        lcd.drawCircle(x + 2, y - 4, 8, color);
+        lcd.drawCircle(x + 9, y, 5, color);
+        lcd.drawFastHLine(x - 10, y + 6, 20, color);
+        break;
+      case 3:
+        lcd.drawCircle(x - 5, y - 5, 6, color);
+        lcd.drawCircle(x + 5, y - 5, 6, color);
+        lcd.drawLine(x - 10, y - 3, x, y + 11, color);
+        lcd.drawLine(x + 10, y - 3, x, y + 11, color);
+        break;
+      case 4:
+        lcd.fillRoundRect(x - 10, y - 9, 8, 15, 3, color);
+        lcd.fillCircle(x - 6, y - 11, 3, color);
+        lcd.fillRoundRect(x + 3, y - 2, 8, 15, 3, color);
+        lcd.fillCircle(x + 7, y - 4, 3, color);
+        break;
+      case 5:
+        lcd.drawCircle(x, y, 10, color);
+        lcd.drawLine(x, y, x, y - 7, color);
+        lcd.drawLine(x, y, x + 6, y + 3, color);
+        lcd.drawLine(x - 8, y - 11, x - 12, y - 15, color);
+        lcd.drawLine(x + 8, y - 11, x + 12, y - 15, color);
+        break;
+      case 6:
+        lcd.drawCircle(x, y + 1, 10, color);
+        lcd.drawFastHLine(x - 4, y - 13, 8, color);
+        lcd.drawFastVLine(x, y - 15, 4, color);
+        lcd.drawLine(x, y + 1, x + 6, y - 5, color);
+        lcd.drawLine(x, y + 1, x, y + 7, color);
+        break;
+      case 7:
+        lcd.drawCircle(x, y, 7, color);
+        lcd.drawCircle(x, y, 2, color);
+        lcd.drawFastHLine(x - 12, y, 5, color);
+        lcd.drawFastHLine(x + 8, y, 5, color);
+        lcd.drawFastVLine(x, y - 12, 5, color);
+        lcd.drawFastVLine(x, y + 8, 5, color);
+        lcd.drawLine(x - 9, y - 9, x - 6, y - 6, color);
+        lcd.drawLine(x + 9, y - 9, x + 6, y - 6, color);
+        lcd.drawLine(x - 9, y + 9, x - 6, y + 6, color);
+        lcd.drawLine(x + 9, y + 9, x + 6, y + 6, color);
+        break;
+      case 8:
+        lcd.drawCircle(x, y, 11, color);
+        lcd.fillCircle(x, y - 6, 2, color);
+        lcd.drawFastVLine(x, y - 2, 10, color);
+        break;
+      case 9:
+        lcd.drawCircle(x, y + 1, 10, color);
+        lcd.drawFastHLine(x - 4, y - 13, 8, color);
+        lcd.drawFastVLine(x, y - 15, 4, color);
+        lcd.drawLine(x, y + 1, x - 5, y - 4, color);
+        lcd.drawLine(x, y + 1, x + 6, y + 1, color);
+        break;
+      case 10:
+        lcd.drawCircle(x, y + 2, 9, color);
+        lcd.drawLine(x, y - 7, x - 2, y - 13, color);
+        lcd.drawLine(x - 2, y - 13, x + 5, y - 10, color);
+        lcd.drawLine(x + 5, y - 10, x + 1, y - 6, color);
+        break;
+      case 11:
+        lcd.drawRoundRect(x - 10, y - 14, 20, 28, 3, color);
+        lcd.drawFastHLine(x - 7, y - 7, 14, color);
+        for (int row = 0; row < 2; ++row) {
+          for (int col = 0; col < 3; ++col) {
+            lcd.fillCircle(x - 5 + col * 5, y + row * 7, 1, color);
+          }
+        }
+        break;
+      case 12:
+        lcd.drawRoundRect(x - 5, y - 13, 10, 17, 5, color);
+        lcd.drawLine(x - 10, y - 2, x - 10, y + 2, color);
+        lcd.drawLine(x + 10, y - 2, x + 10, y + 2, color);
+        lcd.drawFastHLine(x - 10, y + 1, 20, color);
+        lcd.drawFastVLine(x, y + 4, 7, color);
+        lcd.drawFastHLine(x - 5, y + 11, 10, color);
+        break;
+      case 13:
+        lcd.drawCircle(x, y, 11, color);
+        lcd.drawLine(x, y - 9, x + 5, y + 5, color);
+        lcd.drawLine(x + 5, y + 5, x - 5, y + 2, color);
+        lcd.drawLine(x - 5, y + 2, x, y - 9, color);
+        break;
+      case 14:
+        lcd.drawRoundRect(x - 5, y - 11, 10, 20, 2, color);
+        lcd.drawFastHLine(x - 4, y - 5, 8, color);
+        lcd.drawFastHLine(x - 4, y + 5, 8, color);
+        lcd.drawFastHLine(x - 7, y + 12, 14, color);
+        break;
+      case 15:
+        lcd.drawCircle(x - 6, y, 7, color);
+        lcd.drawCircle(x + 6, y, 7, color);
+        lcd.drawFastHLine(x - 2, y - 2, 4, color);
+        lcd.drawFastHLine(x - 2, y + 2, 4, color);
+        break;
+      case 16:
+        lcd.drawFastVLine(x - 8, y + 4, 6, color);
+        lcd.drawFastVLine(x - 3, y, 10, color);
+        lcd.drawFastVLine(x + 3, y - 5, 15, color);
+        lcd.drawFastVLine(x + 8, y - 10, 20, color);
+        break;
+      case 17:
+        for (int row = 0; row < 3; ++row) {
+          int lineY = y - 9 + row * 8;
+          lcd.drawRect(x - 12, lineY, 5, 5, color);
+          lcd.drawFastHLine(x - 4, lineY + 2, 16, color);
+        }
+        lcd.drawLine(x - 11, y - 7, x - 9, y - 5, color);
+        lcd.drawLine(x - 9, y - 5, x - 6, y - 10, color);
+        break;
+      case 18:
+        lcd.drawFastVLine(x + 5, y - 12, 21, color);
+        lcd.drawFastHLine(x + 1, y - 12, 8, color);
+        lcd.fillCircle(x - 2, y + 9, 4, color);
+        lcd.drawLine(x - 2, y + 9, x + 5, y + 5, color);
+        break;
+      case 19:
+        lcd.drawCircle(x, y - 4, 8, color);
+        lcd.drawCircle(x, y - 4, 3, color);
+        lcd.drawLine(x - 7, y + 1, x, y + 12, color);
+        lcd.drawLine(x + 7, y + 1, x, y + 12, color);
+        break;
+      case 20:
+        lcd.drawRect(x - 8, y - 8, 16, 16, color);
+        for (int pin = -6; pin <= 6; pin += 4) {
+          lcd.drawFastVLine(x + pin, y - 12, 4, color);
+          lcd.drawFastVLine(x + pin, y + 8, 4, color);
+          lcd.drawFastHLine(x - 12, y + pin, 4, color);
+          lcd.drawFastHLine(x + 8, y + pin, 4, color);
+        }
+        break;
+      case 21:
+        lcd.drawLine(x - 8, y - 11, x - 8, y + 4, color);
+        lcd.drawLine(x + 8, y - 11, x + 8, y + 4, color);
+        lcd.drawLine(x - 8, y + 4, x, y + 12, color);
+        lcd.drawLine(x + 8, y + 4, x, y + 12, color);
+        lcd.drawFastHLine(x - 8, y - 11, 5, color);
+        lcd.drawFastHLine(x + 3, y - 11, 5, color);
+        break;
+      case 22:
+        lcd.drawFastVLine(x, y - 13, 26, color);
+        lcd.drawLine(x, y - 13, x + 9, y - 5, color);
+        lcd.drawLine(x + 9, y - 5, x, y + 1, color);
+        lcd.drawLine(x, y + 1, x + 9, y + 8, color);
+        lcd.drawLine(x + 9, y + 8, x, y + 13, color);
+        lcd.drawLine(x - 7, y - 7, x + 7, y + 8, color);
+        lcd.drawLine(x - 7, y + 7, x + 7, y - 8, color);
+        break;
+      case 23:
+        lcd.drawLine(x - 12, y + 7, x - 9, y - 2, color);
+        lcd.drawLine(x - 9, y - 2, x - 3, y - 9, color);
+        lcd.drawLine(x - 3, y - 9, x + 4, y - 9, color);
+        lcd.drawLine(x + 4, y - 9, x + 10, y - 2, color);
+        lcd.drawLine(x + 10, y - 2, x + 12, y + 7, color);
+        lcd.drawFastHLine(x - 12, y + 7, 24, color);
+        lcd.drawLine(x, y + 5, x + 6, y - 5, color);
+        lcd.fillCircle(x, y + 5, 2, color);
+        break;
+      case 24:
+        lcd.drawRoundRect(x - 5, y - 12, 10, 20, 5, color);
+        lcd.fillCircle(x, y + 8, 5, color);
+        lcd.drawFastVLine(x, y - 7, 14, color);
+        break;
+      case 25:
+        lcd.drawLine(x - 11, y + 5, x, y - 8, color);
+        lcd.drawLine(x, y - 8, x + 11, y + 5, color);
+        lcd.drawFastHLine(x - 11, y + 5, 22, color);
+        lcd.drawLine(x - 7, y + 10, x + 7, y + 10, color);
+        lcd.drawLine(x - 4, y + 14, x + 4, y + 14, color);
+        lcd.fillCircle(x, y - 2, 2, color);
+        break;
+      case 26:
+        lcd.drawCircle(x, y, 9, color);
+        lcd.drawLine(x - 12, y, x + 12, y, color);
+        lcd.drawLine(x, y - 12, x, y + 12, color);
+        lcd.drawLine(x - 8, y - 8, x + 8, y + 8, color);
+        lcd.drawLine(x + 8, y - 8, x - 8, y + 8, color);
+        break;
+      case 27:
+        lcd.drawRoundRect(x - 10, y - 7, 20, 19, 3, color);
+        lcd.drawLine(x - 6, y - 7, x - 3, y - 12, color);
+        lcd.drawLine(x + 6, y - 7, x + 3, y - 12, color);
+        lcd.drawFastHLine(x - 6, y - 12, 12, color);
+        break;
+      case 28:
+        lcd.drawRoundRect(x - 12, y - 8, 24, 17, 3, color);
+        lcd.drawFastHLine(x - 9, y - 11, 9, color);
+        lcd.drawLine(x - 6, y, x - 2, y + 4, color);
+        lcd.drawLine(x - 2, y + 4, x + 7, y - 5, color);
+        break;
+      case 29:
+        lcd.drawRoundRect(x - 11, y - 10, 22, 20, 3, color);
+        lcd.drawLine(x - 7, y + 6, x - 1, y, color);
+        lcd.drawLine(x - 1, y, x + 4, y + 3, color);
+        lcd.drawLine(x + 4, y + 3, x + 8, y - 6, color);
+        lcd.fillCircle(x - 7, y + 6, 2, color);
+        lcd.fillCircle(x + 8, y - 6, 2, color);
+        break;
+      case 30:
+        for (int i = 0; i < 5; ++i) {
+          int height = (i % 2 == 0) ? 8 : 16;
+          lcd.drawFastVLine(x - 10 + i * 5, y - height / 2, height, color);
+        }
+        break;
+      case 31:
+        lcd.drawFastHLine(x - 12, y + 9, 24, color);
+        for (int tick = 0; tick < 6; ++tick) {
+          int tickHeight = (tick % 2 == 0) ? 10 : 6;
+          lcd.drawFastVLine(x - 11 + tick * 4, y + 9 - tickHeight,
+                            tickHeight, color);
+        }
+        break;
+      case 32:
+        lcd.drawRoundRect(x - 12, y - 9, 24, 18, 3, color);
+        lcd.drawFastHLine(x - 7, y, 14, color);
+        lcd.drawFastVLine(x, y - 6, 12, color);
+        break;
+      case 33:
+        lcd.drawFastVLine(x - 5, y - 10, 22, color);
+        lcd.drawFastHLine(x - 5, y - 10, 9, color);
+        lcd.fillCircle(x - 11, y + 8, 3, color);
+        lcd.drawLine(x - 11, y + 8, x - 5, y + 4, color);
+        lcd.drawLine(x + 5, y - 12, x + 11, y - 6, color);
+        lcd.drawLine(x + 11, y - 6, x + 5, y, color);
+        lcd.drawLine(x + 5, y, x + 11, y + 6, color);
+        lcd.drawLine(x + 11, y + 6, x + 5, y + 12, color);
+        break;
+      case 34:
+        lcd.drawCircle(x, y, 4, color);
+        lcd.drawCircle(x, y, 9, color);
+        lcd.drawCircle(x, y, 14, color);
+        break;
+      case 35:
+        lcd.drawRoundRect(x - 5, y - 5, 10, 10, 2, color);
+        lcd.drawLine(x - 5, y - 5, x - 12, y - 12, color);
+        lcd.drawLine(x + 5, y - 5, x + 12, y - 12, color);
+        lcd.drawLine(x - 5, y + 5, x - 12, y + 12, color);
+        lcd.drawLine(x + 5, y + 5, x + 12, y + 12, color);
+        lcd.drawFastHLine(x - 12, y - 13, 8, color);
+        lcd.drawFastHLine(x + 4, y - 13, 8, color);
+        lcd.drawFastHLine(x - 12, y + 13, 8, color);
+        lcd.drawFastHLine(x + 4, y + 13, 8, color);
+        break;
+      case 36:
+        lcd.fillRoundRect(x - 10, y - 9, 7, 7, 2, color);
+        lcd.fillRoundRect(x - 2, y - 1, 7, 7, 2, color);
+        lcd.fillRoundRect(x + 5, y - 9, 7, 7, 2, color);
+        lcd.fillCircle(x - 7, y + 9, 3, color);
+        break;
+      case 37:
+        lcd.drawRect(x - 12, y - 12, 24, 24, color);
+        lcd.drawFastVLine(x, y - 12, 24, color);
+        lcd.drawFastHLine(x - 12, y, 24, color);
+        lcd.fillRect(x - 10, y - 10, 7, 7, color);
+        lcd.fillRect(x + 3, y + 3, 7, 7, color);
+        break;
+      case 38:
+        lcd.drawCircle(x, y, 11, color);
+        lcd.drawLine(x - 7, y - 7, x - 11, y - 13, color);
+        lcd.drawLine(x - 11, y - 13, x - 2, y - 10, color);
+        lcd.drawLine(x + 7, y - 7, x + 11, y - 13, color);
+        lcd.drawLine(x + 11, y - 13, x + 2, y - 10, color);
+        lcd.fillCircle(x - 4, y - 2, 1, color);
+        lcd.fillCircle(x + 4, y - 2, 1, color);
+        lcd.drawFastHLine(x - 3, y + 5, 6, color);
+        break;
+      case 39:
+        lcd.drawRoundRect(x - 8, y - 13, 16, 26, 7, color);
+        lcd.drawFastVLine(x, y - 12, 9, color);
+        lcd.drawFastVLine(x - 2, y + 1, 4, color);
+        lcd.drawFastVLine(x + 2, y + 1, 4, color);
+        break;
+      default:
+        lcd.drawCircle(x, y, 10, color);
+        lcd.drawFastHLine(x - 5, y, 10, color);
+        lcd.drawFastVLine(x, y - 5, 10, color);
+        break;
+    }
+  }
+
+  void drawPageTabIcon(int page, int centerX, int centerY, uint16_t color) {
+    int x = centerX;
+    int y = centerY;
+    if (page == 0) {
+      lcd.drawLine(x - 6, y, x, y - 5, color);
+      lcd.drawLine(x, y - 5, x + 6, y, color);
+      lcd.drawRect(x - 4, y, 8, 6, color);
+    } else if (page == 1) {
+      lcd.drawLine(x - 5, y + 5, x + 4, y - 4, color);
+      lcd.drawCircle(x + 5, y - 5, 3, color);
+      lcd.drawCircle(x - 6, y + 6, 2, color);
+    } else if (page == 2) {
+      lcd.drawLine(x - 6, y, x - 3, y, color);
+      lcd.drawLine(x - 3, y, x - 1, y - 4, color);
+      lcd.drawLine(x - 1, y - 4, x + 2, y + 4, color);
+      lcd.drawLine(x + 2, y + 4, x + 4, y, color);
+      lcd.drawLine(x + 4, y, x + 6, y, color);
+    } else if (page == 3) {
+      lcd.drawRoundRect(x - 5, y - 2, 10, 8, 2, color);
+      lcd.drawLine(x - 3, y - 2, x - 2, y - 5, color);
+      lcd.drawLine(x + 3, y - 2, x + 2, y - 5, color);
+      lcd.drawFastHLine(x - 2, y - 5, 4, color);
+    } else if (page == 4) {
+      lcd.drawRoundRect(x - 7, y - 5, 14, 10, 3, color);
+      lcd.drawFastHLine(x - 4, y, 3, color);
+      lcd.drawFastVLine(x - 2, y - 2, 5, color);
+      lcd.fillCircle(x + 3, y - 1, 1, color);
+      lcd.fillCircle(x + 5, y + 2, 1, color);
+    } else {
+      lcd.drawRoundRect(x - 5, y - 8, 10, 16, 5, color);
+      lcd.drawFastVLine(x, y - 7, 6, color);
+    }
   }
 
   void drawMenu() {
@@ -936,57 +1607,82 @@ void drawStatusBar() {
       titleOffset = menuPageAnimationDirection * 18;
     }
     drawTypography(2, TFT_WHITE, TFT_BLACK, 30 + titleOffset, 55,
-                   menuPage == 0 ? "Essenciais" : "Ferramentas");
+                   menuPage == 0 ? "Essenciais" :
+                   menuPage == 1 ? "Ferramentas" :
+                   menuPage == 2 ? "Sensores e Audio" :
+                   menuPage == 3 ? "Loja de Aplicativos" :
+                   menuPage == 4 ? "Jogos" : "Air Mouse");
 
-    static const char* const labels[18] = {
+    static const char* const labels[40] = {
       "Midia", "Galeria", "Clima",
       "Saude", "Passos", "Alarme",
       "Timer", "Ajustes", "Sobre",
       "Cron.", "Pomodoro", "Calcular",
       "Gravador", "Bussola", "Lanterna",
-      "Conectar", "Wi-Fi", "Tarefas"
+      "Conectar", "Wi-Fi", "Tarefas",
+      "Bleep Mix", "GPS Viewer", "I2C Scan",
+      "Afinador", "BT Scan", "RPM",
+      "Ambiente", "Wi-Fi RF", "Bussola",
+      "App Store", "Instalados", "Satelites",
+      "Notas", "Unidades", "SOS",
+      "Midia BLE", "EMF", "GPS",
+      "Snake", "2048", "Tamagochi", "Air Mouse"
     };
-    static const uint16_t colors[18] = {
+    static const uint16_t colors[40] = {
       0x015F, 0x211F, 0x04E0,
       0xF8A4, 0x7F1F, 0xFD20,
       0x051F, 0x7BEF, 0xA155,
       0x5ADF, 0xF81F, 0x041F,
       0xFDE0, 0x051F, 0xFFE0,
-      0x07FF, 0x04E0, 0xF81F
+      0x07FF, 0x04E0, 0xF81F,
+      0xF81F, 0x07E0, 0x07FF,
+      0xFFE0, 0x001F, 0xFD20,
+      0x04E0, 0x015F, 0x051F,
+      0x07FF, 0x7BEF, 0x07E0,
+      0xF81F, 0xFD20, 0xF800,
+      0x015F, 0x7BEF, 0x04E0,
+      0x07E0, 0xFDA0, 0xF81F, 0x07FF
     };
 
-    for (int i = 0; i < 9; i++) {
-      int item = menuPage * 9 + i;
-      int col = i % 3;
-      int row = i / 3;
+    int itemCount = menuPage == 4 ? 3 : menuPage == 5 ? 1 : 9;
+    for (int i = 0; i < itemCount; i++) {
+      int item = menuPage == 5 ? 39 : menuPage * 9 + i;
+      int col = menuPage == 5 ? 1 : i % 3;
+      int row = menuPage >= 4 ? 1 : i / 3;
       int x = 20 + col * 128;
       int y = 100 + row * 112;
 
       uint16_t baseColor = colors[item];
-      bool selected = (menuSelectedTile == i && millis() < menuSelectionUntil);
+      int selectionTile = menuPage == 5 ? 1 : i;
+      bool selected = (menuSelectedTile == selectionTile &&
+                       millis() < menuSelectionUntil);
       lcd.fillRoundRect(x, y, 112, 96, 22, selected ? 0x2104 : 0x1082);
-      lcd.drawRoundRect(x, y, 112, 96, 22, selected ? TFT_CYAN : baseColor);
+      lcd.drawRoundRect(x, y, 112, 96, 22, selected ? appearanceAccentColor() : baseColor);
       int iconRadius = 23 + ((millis() / 180) % 2);
       lcd.fillCircle(x + 56, y + 38, selected ? iconRadius : 23, baseColor);
       if (selected) {
-        lcd.drawCircle(x + 56, y + 38, iconRadius + 5, TFT_CYAN);
+        lcd.drawCircle(x + 56, y + 38, iconRadius + 5, appearanceAccentColor());
       }
 
-      // Icone compacto feito com formas geometricas
-      lcd.drawCircle(x + 56, y + 38, 10, TFT_WHITE);
-      lcd.drawFastHLine(x + 48, y + 38, 16, TFT_WHITE);
-      lcd.drawFastVLine(x + 56, y + 30, 16, TFT_WHITE);
-      lcd.fillCircle(x + 56, y + 38, 3, TFT_WHITE);
+      drawMenuIcon(item, x + 56, y + 38, TFT_WHITE);
 
-      lcd.setTextColor(selected ? TFT_CYAN : TFT_WHITE, 0x1082);
+      lcd.setTextColor(selected ? appearanceAccentColor() : TFT_WHITE, 0x1082);
       lcd.setTextSize(1);
       lcd.setCursor(x + 56 - (strlen(labels[item]) * 3), y + 76);
       lcd.print(labels[item]);
     }
 
-    lcd.drawRoundRect(145, 451, 120, 32, 16, 0x2104);
-    lcd.fillCircle(190, 467, 5, menuPage == 0 ? TFT_CYAN : 0x7BEF);
-    lcd.fillCircle(220, 467, 5, menuPage == 1 ? TFT_CYAN : 0x7BEF);
+    lcd.drawRoundRect(125, 451, 190, 32, 16, 0x2104);
+    for (int page = 0; page < 6; ++page) {
+      int tabX = 130 + page * 29;
+      bool active = menuPage == page;
+      if (active) {
+        lcd.fillRoundRect(tabX, 454, 27, 26, 7, 0x2104);
+        lcd.drawRoundRect(tabX, 454, 27, 26, 7, appearanceAccentColor());
+      }
+      drawPageTabIcon(page, tabX + 13, 467,
+                      active ? appearanceAccentColor() : 0x7BEF);
+    }
 
     lcd.setTextColor(0x7BEF, TFT_BLACK);
     lcd.setCursor(18, 482);
@@ -996,7 +1692,7 @@ void drawStatusBar() {
   }
 
   void drawMediaPlayer() {
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(80, 50);
     lcd.println("Media (LittleFS)");
@@ -1108,36 +1804,233 @@ void drawStatusBar() {
     lcd.println("00:14.32");
   }
 
-  void drawWelcomeScreen() {
-    lcd.fillScreen(TFT_BLACK);
+void drawWelcomeKey(int x, int y, int width, int height, const char* label) {
+  lcd.fillRoundRect(x, y, width, height, 8, 0x1082);
+  lcd.drawRoundRect(x, y, width, height, 8, 0x39E7);
+  lcd.setTextColor(TFT_WHITE, 0x1082);
+  lcd.setTextSize(1);
+  lcd.setCursor(x + (width - static_cast<int>(strlen(label)) * 6) / 2,
+                y + (height - 8) / 2);
+  lcd.print(label);
+}
 
-    // Ícone / Logo centralizado (Círculo luminoso em gradiente simulado)
-    lcd.fillCircle(205, 180, 75, 0x0124);
-    lcd.fillCircle(205, 180, 55, 0x0220);
-    lcd.fillCircle(205, 180, 35, 0x4000);
+void drawWelcomeScreen() {
+  lcd.fillScreen(TFT_BLACK);
 
-    // Título de boas-vindas
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setTextSize(3);
-    lcd.setCursor(65, 290);
-    lcd.println("Smartwatch OS");
-
-    // Subtítulo com modelo
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
-    lcd.setTextSize(1);
-    lcd.setCursor(95, 340);
-    lcd.println("AMOLED 2.06\" | ESP32-S3");
-
-    // Mensagem de carregamento
+  if (!editingUserName) {
+    lcd.fillCircle(205, 112, 62, 0x0124);
+    lcd.fillCircle(205, 112, 45, 0x0220);
+    lcd.fillCircle(205, 112, 28, 0x4000);
+    drawTypography(2, appearanceAccentColor(), TFT_BLACK, 140, 205, "Bem-vindo");
+    drawTypography(3, TFT_WHITE, TFT_BLACK, 35, 245, userName.c_str());
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-    lcd.setCursor(130, 410);
-    lcd.println("Iniciando sistema...");
+    lcd.setTextSize(1);
+    lcd.setCursor(92, 295);
+    lcd.println("Seu smartwatch esta pronto");
+    drawWelcomeKey(35, 350, 155, 64, "Editar nome");
+    drawWelcomeKey(220, 350, 155, 64, "Iniciar");
+    lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    lcd.setCursor(116, 447);
+    lcd.print("Smartwatch OS v4");
+    return;
   }
+
+  drawTypography(2, appearanceAccentColor(), TFT_BLACK, 112, 22, "Boas-vindas!");
+  drawTypography(1, TFT_WHITE, TFT_BLACK, 80, 57, "Como quer ser chamado?");
+  lcd.fillRoundRect(24, 84, 362, 48, 10, 0x1082);
+  lcd.drawRoundRect(24, 84, 362, 48, 10, appearanceAccentColor());
+  lcd.setTextColor(TFT_WHITE, 0x1082);
+  lcd.setTextSize(2);
+  lcd.setCursor(38, 100);
+  if (nameInput.isEmpty()) {
+    lcd.print("Digite seu nome");
+  } else {
+    lcd.print(nameInput);
+  }
+
+  static const char* const firstRow = "qwertyuiop";
+  static const char* const secondRow = "asdfghjkl";
+  static const char* const thirdRow = "zxcvbnm";
+  for (int i = 0; i < 10; ++i) {
+    char label[] = {firstRow[i], '\0'};
+    drawWelcomeKey(12 + i * 39, 150, 35, 36, label);
+  }
+  for (int i = 0; i < 9; ++i) {
+    char label[] = {secondRow[i], '\0'};
+    drawWelcomeKey(31 + i * 39, 194, 35, 36, label);
+  }
+  for (int i = 0; i < 7; ++i) {
+    char label[] = {thirdRow[i], '\0'};
+    drawWelcomeKey(69 + i * 39, 238, 35, 36, label);
+  }
+  drawWelcomeKey(342, 238, 54, 36, "Apagar");
+
+  static const char* const accentKeys[] = {
+    "á", "é", "í", "ó", "ú", "ã", "õ", "ç"
+  };
+  for (int i = 0; i < 8; ++i) {
+    drawWelcomeKey(21 + i * 47, 282, 43, 36, accentKeys[i]);
+  }
+  drawWelcomeKey(75, 326, 260, 36, "Espaco");
+
+  lcd.setTextColor(nameStatus.isEmpty() ? TFT_LIGHTGREY : TFT_ORANGE, TFT_BLACK);
+  lcd.setTextSize(1);
+  lcd.setCursor(34, 378);
+  lcd.print(nameStatus.isEmpty() ? "Ate 18 caracteres" : nameStatus);
+  drawWelcomeKey(34, 405, 155, 58, "Cancelar");
+  drawWelcomeKey(220, 405, 155, 58, "Salvar");
+}
+
+void appendNameCharacter(const char* text) {
+  size_t currentCharacters = 0;
+  for (size_t i = 0; i < nameInput.length(); ++i) {
+    if ((static_cast<uint8_t>(nameInput[i]) & 0xC0) != 0x80) {
+      ++currentCharacters;
+    }
+  }
+
+  size_t addedCharacters = 0;
+  for (size_t i = 0; text[i] != '\0'; ++i) {
+    if ((static_cast<uint8_t>(text[i]) & 0xC0) != 0x80) {
+      ++addedCharacters;
+    }
+  }
+  if (currentCharacters + addedCharacters > USERNAME_MAX_LENGTH) {
+    nameStatus = "Limite de 18 caracteres";
+    needsRedraw = true;
+    return;
+  }
+
+  nameInput += text;
+  nameStatus = "";
+  needsRedraw = true;
+}
+
+void deleteNameCharacter() {
+  if (nameInput.isEmpty()) {
+    return;
+  }
+
+  int index = nameInput.length() - 1;
+  while (index > 0 &&
+         (static_cast<uint8_t>(nameInput[index]) & 0xC0) == 0x80) {
+    --index;
+  }
+  nameInput.remove(index);
+  nameStatus = "";
+  needsRedraw = true;
+}
+
+void saveUserName() {
+  userName = nameInput;
+  userName.trim();
+  if (userName.isEmpty()) {
+    nameStatus = "Digite seu nome para continuar";
+    needsRedraw = true;
+    return;
+  }
+
+  char firstCharacter = userName.charAt(0);
+  if (firstCharacter >= 'a' && firstCharacter <= 'z') {
+    userName.setCharAt(0, firstCharacter - 'a' + 'A');
+  }
+  preferences.putString("username", userName);
+  nameInput = userName;
+  nameStatus = "";
+  editingUserName = false;
+  setScreen(nameEditReturnScreen);
+}
+
+void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
+  if (!editingUserName) {
+    if (touchY >= 350 && touchY <= 414) {
+      if (touchX < LCD_WIDTH / 2) {
+        editingUserName = true;
+        nameEditReturnScreen = STATE_WELCOME;
+        nameInput = userName;
+        nameStatus = "";
+        needsRedraw = true;
+      } else {
+        setScreen(STATE_WATCH_FACE);
+      }
+    }
+    return;
+  }
+
+  if (touchY >= 150 && touchY <= 186 && touchX >= 12 && touchX <= 398) {
+    int key = (touchX - 12) / 39;
+    if (key >= 0 && key < 10 && (touchX - 12) % 39 < 35) {
+      static const char* const row = "qwertyuiop";
+      char character[] = {row[key], '\0'};
+      appendNameCharacter(character);
+    }
+    return;
+  }
+
+  if (touchY >= 194 && touchY <= 230 && touchX >= 31 && touchX <= 377) {
+    int key = (touchX - 31) / 39;
+    if (key >= 0 && key < 9 && (touchX - 31) % 39 < 35) {
+      static const char* const row = "asdfghjkl";
+      char character[] = {row[key], '\0'};
+      appendNameCharacter(character);
+    }
+    return;
+  }
+
+  if (touchY >= 238 && touchY <= 274) {
+    if (touchX >= 342 && touchX <= 396) {
+      deleteNameCharacter();
+      return;
+    }
+    if (touchX >= 69 && touchX < 342) {
+      int key = (touchX - 69) / 39;
+      if (key >= 0 && key < 7 && (touchX - 69) % 39 < 35) {
+        static const char* const row = "zxcvbnm";
+        char character[] = {row[key], '\0'};
+        appendNameCharacter(character);
+      }
+      return;
+    }
+  }
+
+  if (touchY >= 282 && touchY <= 318 && touchX >= 21 && touchX <= 393) {
+    int key = (touchX - 21) / 47;
+    if (key >= 0 && key < 8 && (touchX - 21) % 47 < 43) {
+      static const char* const accents[] = {
+        "á", "é", "í", "ó", "ú", "ã", "õ", "ç"
+      };
+      appendNameCharacter(accents[key]);
+    }
+    return;
+  }
+
+  if (touchY >= 326 && touchY <= 362 && touchX >= 75 && touchX <= 335) {
+    appendNameCharacter(" ");
+    return;
+  }
+
+  if (touchY >= 405 && touchY <= 463) {
+    if (touchX >= 220 && touchX <= 375) {
+      saveUserName();
+    } else if (touchX >= 34 && touchX <= 189) {
+      if (userName.isEmpty()) {
+        nameStatus = "Digite seu nome para continuar";
+        needsRedraw = true;
+      } else {
+        nameInput = userName;
+        nameStatus = "";
+        editingUserName = false;
+        setScreen(nameEditReturnScreen);
+      }
+    }
+  }
+}
 
   void drawWatchFace() {
     lcd.fillScreen(TFT_BLACK);
 
-    struct tm timeinfo;
+    struct tm timeinfo = {};
+    timeinfo.tm_hour = 12;
     char timeStr[10] = "12:00";
     char dateStr[24] = "SEG 10 DEZ";
     if (getLocalTime(&timeinfo)) {
@@ -1145,7 +2038,62 @@ void drawStatusBar() {
       strftime(dateStr, sizeof(dateStr), "%a %d %b", &timeinfo);
     }
 
-    drawTypography(6, TFT_CYAN, TFT_BLACK, 72, 125, timeStr);
+    if (watchFaceStyle == 2) {
+      const int centerX = 205;
+      const int centerY = 205;
+      const int radius = 96;
+      const double pi = 3.14159265358979323846;
+      int hour = timeinfo.tm_hour;
+      int minute = timeinfo.tm_min;
+
+      lcd.drawCircle(centerX, centerY, radius, appearanceAccentColor());
+      for (int tick = 0; tick < 12; ++tick) {
+        double angle = tick * pi / 6.0 - pi / 2.0;
+        int innerRadius = tick % 3 == 0 ? radius - 14 : radius - 8;
+        lcd.drawLine(
+          centerX + static_cast<int>(cos(angle) * innerRadius),
+          centerY + static_cast<int>(sin(angle) * innerRadius),
+          centerX + static_cast<int>(cos(angle) * (radius - 3)),
+          centerY + static_cast<int>(sin(angle) * (radius - 3)),
+          appearanceAccentColor());
+      }
+
+      double minuteAngle = minute * pi / 30.0 - pi / 2.0;
+      double hourAngle = ((hour % 12) + minute / 60.0) * pi / 6.0 - pi / 2.0;
+      lcd.drawLine(centerX, centerY,
+                   centerX + static_cast<int>(cos(hourAngle) * 52),
+                   centerY + static_cast<int>(sin(hourAngle) * 52),
+                   TFT_WHITE);
+      lcd.drawLine(centerX, centerY,
+                   centerX + static_cast<int>(cos(minuteAngle) * 75),
+                   centerY + static_cast<int>(sin(minuteAngle) * 75),
+                   appearanceAccentColor());
+      lcd.fillCircle(centerX, centerY, 5, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+      lcd.setTextSize(2);
+      lcd.setCursor(118, 330);
+      lcd.print(dateStr);
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(125, 410);
+      lcd.print("Deslize para o menu");
+      return;
+    }
+
+    if (watchFaceStyle == 1) {
+      drawTypography(7, appearanceAccentColor(), TFT_BLACK, 52, 150, timeStr);
+      lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+      lcd.setTextSize(2);
+      lcd.setCursor(118, 245);
+      lcd.print(dateStr);
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(125, 410);
+      lcd.print("Deslize para o menu");
+      return;
+    }
+
+    drawTypography(6, appearanceAccentColor(), TFT_BLACK, 72, 125, timeStr);
 
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setTextSize(2);
@@ -1172,7 +2120,7 @@ void drawStatusBar() {
     lcd.print("PASSOS");
 
     lcd.fillRoundRect(266, 285, 95, 65, 18, 0x015F);
-    lcd.setTextColor(TFT_CYAN, 0x015F);
+    lcd.setTextColor(appearanceAccentColor(), 0x015F);
     lcd.setTextSize(2);
     lcd.setCursor(292, 300);
     lcd.print("100");
@@ -1186,7 +2134,7 @@ void drawStatusBar() {
     lcd.print("Deslize para o menu");
 
     lcd.drawRoundRect(165, 445, 80, 28, 14,
-                      powerSavingMode ? TFT_GREEN : TFT_CYAN);
+                      powerSavingMode ? TFT_GREEN : appearanceAccentColor());
   }
 
   void drawAod() {
@@ -1196,7 +2144,7 @@ void drawStatusBar() {
     if (getLocalTime(&timeinfo)) {
       strftime(timeStr, sizeof(timeStr), "%H:%M", &timeinfo);
     }
-    lcd.setTextColor(0x2104, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(5);
     lcd.setCursor(90, 205);
     lcd.print(timeStr);
@@ -1205,9 +2153,618 @@ void drawStatusBar() {
     lcd.print("AOD");
   }
 
+  void spawnSnakeFood() {
+    int emptyCells[SNAKE_MAX_LENGTH];
+    int emptyCount = 0;
+    for (int y = 0; y < SNAKE_ROWS; ++y) {
+      for (int x = 0; x < SNAKE_COLUMNS; ++x) {
+        bool occupied = false;
+        for (int i = 0; i < snakeLength; ++i) {
+          if (snakeX[i] == x && snakeY[i] == y) {
+            occupied = true;
+            break;
+          }
+        }
+        if (!occupied) {
+          emptyCells[emptyCount++] = y * SNAKE_COLUMNS + x;
+        }
+      }
+    }
+    if (emptyCount == 0) {
+      snakeGameOver = true;
+      return;
+    }
+    int foodCell = emptyCells[random(emptyCount)];
+    snakeFoodX = foodCell % SNAKE_COLUMNS;
+    snakeFoodY = foodCell / SNAKE_COLUMNS;
+  }
+
+  void resetSnakeGame() {
+    snakeLength = 3;
+    snakeX[0] = 6;
+    snakeX[1] = 5;
+    snakeX[2] = 4;
+    snakeY[0] = snakeY[1] = snakeY[2] = 4;
+    snakeDirectionX = 1;
+    snakeDirectionY = 0;
+    snakeScore = 0;
+    snakeGameOver = false;
+    spawnSnakeFood();
+    lastSnakeMove = millis();
+    needsRedraw = true;
+  }
+
+  void setSnakeDirection(int dx, int dy) {
+    if (snakeGameOver || (dx == -snakeDirectionX && dy == -snakeDirectionY)) {
+      return;
+    }
+    snakeDirectionX = dx;
+    snakeDirectionY = dy;
+  }
+
+  void updateSnakeGame() {
+    lastSnakeMove = millis();
+    int nextX = snakeX[0] + snakeDirectionX;
+    int nextY = snakeY[0] + snakeDirectionY;
+    bool eating = nextX == snakeFoodX && nextY == snakeFoodY;
+
+    if (nextX < 0 || nextX >= SNAKE_COLUMNS ||
+        nextY < 0 || nextY >= SNAKE_ROWS) {
+      snakeGameOver = true;
+    } else {
+      int collisionLimit = snakeLength - (eating ? 0 : 1);
+      for (int i = 0; i < collisionLimit; ++i) {
+        if (snakeX[i] == nextX && snakeY[i] == nextY) {
+          snakeGameOver = true;
+          break;
+        }
+      }
+    }
+
+    if (!snakeGameOver) {
+      if (eating && snakeLength < SNAKE_MAX_LENGTH) {
+        ++snakeLength;
+        snakeScore += 10;
+        if (snakeScore > snakeBestScore) {
+          snakeBestScore = snakeScore;
+          preferences.putInt("snake_best", snakeBestScore);
+        }
+      }
+      for (int i = snakeLength - 1; i > 0; --i) {
+        snakeX[i] = snakeX[i - 1];
+        snakeY[i] = snakeY[i - 1];
+      }
+      snakeX[0] = nextX;
+      snakeY[0] = nextY;
+      if (eating) {
+        if (snakeLength == SNAKE_MAX_LENGTH) {
+          snakeGameOver = true;
+        } else {
+          spawnSnakeFood();
+        }
+      }
+    }
+
+    if (snakeGameOver && snakeScore > snakeBestScore) {
+      snakeBestScore = snakeScore;
+      preferences.putInt("snake_best", snakeBestScore);
+    }
+    needsRedraw = true;
+  }
+
+  void drawSnakeGame() {
+    const int cellSize = 25;
+    const int boardX = 55;
+    const int boardY = 88;
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(145, 25);
+    lcd.print("Snake");
+    lcd.fillRoundRect(306, 34, 82, 38, 10, 0x1082);
+    lcd.drawRoundRect(306, 34, 82, 38, 10, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(326, 49);
+    lcd.print("NOVO");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(38, 62);
+    lcd.print("Pontos: ");
+    lcd.print(snakeScore);
+    lcd.setCursor(190, 62);
+    lcd.print("Recorde: ");
+    lcd.print(snakeBestScore);
+
+    lcd.drawRect(boardX - 2, boardY - 2,
+                 SNAKE_COLUMNS * cellSize + 4,
+                 SNAKE_ROWS * cellSize + 4, 0x7BEF);
+    for (int row = 0; row < SNAKE_ROWS; ++row) {
+      for (int col = 0; col < SNAKE_COLUMNS; ++col) {
+        lcd.drawRect(boardX + col * cellSize, boardY + row * cellSize,
+                     cellSize, cellSize, 0x1082);
+      }
+    }
+    lcd.fillCircle(boardX + snakeFoodX * cellSize + cellSize / 2,
+                   boardY + snakeFoodY * cellSize + cellSize / 2,
+                   8, TFT_RED);
+    for (int i = snakeLength - 1; i >= 0; --i) {
+      uint16_t color = i == 0 ? appearanceAccentColor() : 0x5DFA;
+      lcd.fillRoundRect(boardX + snakeX[i] * cellSize + 2,
+                        boardY + snakeY[i] * cellSize + 2,
+                        cellSize - 4, cellSize - 4, 5, color);
+    }
+
+    if (snakeGameOver) {
+      lcd.fillRoundRect(96, 169, 218, 66, 12, 0x2104);
+      lcd.drawRoundRect(96, 169, 218, 66, 12, TFT_RED);
+      lcd.setTextColor(TFT_RED, 0x2104);
+      lcd.setTextSize(2);
+      lcd.setCursor(151, 185);
+      lcd.print("FIM DE JOGO");
+    }
+
+    static const char* const arrows[] = {"^", "<", "v", ">"};
+    static const int buttonX[] = {165, 80, 165, 250};
+    static const int buttonY[] = {330, 383, 383, 383};
+    for (int i = 0; i < 4; ++i) {
+      lcd.fillRoundRect(buttonX[i], buttonY[i], 80, 46, 10, 0x1082);
+      lcd.drawRoundRect(buttonX[i], buttonY[i], 80, 46, 10,
+                        appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setTextSize(2);
+      lcd.setCursor(buttonX[i] + 34, buttonY[i] + 14);
+      lcd.print(arrows[i]);
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(134, 463);
+    lcd.print("Toque abaixo para voltar");
+  }
+
+  void spawn2048Tile() {
+    int emptyCells[16];
+    int emptyCount = 0;
+    for (int i = 0; i < 16; ++i) {
+      if (game2048Board[i / 4][i % 4] == 0) {
+        emptyCells[emptyCount++] = i;
+      }
+    }
+    if (emptyCount == 0) return;
+    int cell = emptyCells[random(emptyCount)];
+    game2048Board[cell / 4][cell % 4] = random(10) == 0 ? 4 : 2;
+  }
+
+  bool canMove2048() {
+    for (int row = 0; row < 4; ++row) {
+      for (int col = 0; col < 4; ++col) {
+        uint16_t value = game2048Board[row][col];
+        if (value == 0) return true;
+        if (col < 3 && value == game2048Board[row][col + 1]) return true;
+        if (row < 3 && value == game2048Board[row + 1][col]) return true;
+      }
+    }
+    return false;
+  }
+
+  void reset2048Game() {
+    memset(game2048Board, 0, sizeof(game2048Board));
+    game2048Score = 0;
+    game2048Over = false;
+    spawn2048Tile();
+    spawn2048Tile();
+    needsRedraw = true;
+  }
+
+  void move2048Game(int direction) {
+    if (game2048Over) return;
+    bool changed = false;
+    for (int line = 0; line < 4; ++line) {
+      uint16_t input[4];
+      uint16_t output[4] = {};
+      int count = 0;
+      for (int pos = 0; pos < 4; ++pos) {
+        int row = (direction == 2) ? pos :
+                  (direction == 3) ? 3 - pos : line;
+        int col = (direction == 0) ? pos :
+                  (direction == 1) ? 3 - pos : line;
+        uint16_t value = game2048Board[row][col];
+        if (value != 0) input[count++] = value;
+      }
+
+      int outputCount = 0;
+      for (int i = 0; i < count; ++i) {
+        if (i + 1 < count && input[i] == input[i + 1]) {
+          output[outputCount] = input[i] * 2;
+          game2048Score += output[outputCount];
+          ++outputCount;
+          ++i;
+        } else {
+          output[outputCount++] = input[i];
+        }
+      }
+
+      for (int pos = 0; pos < 4; ++pos) {
+        int row = (direction == 2) ? pos :
+                  (direction == 3) ? 3 - pos : line;
+        int col = (direction == 0) ? pos :
+                  (direction == 1) ? 3 - pos : line;
+        if (game2048Board[row][col] != output[pos]) changed = true;
+        game2048Board[row][col] = output[pos];
+      }
+    }
+
+    if (changed) {
+      spawn2048Tile();
+      if (game2048Score > game2048BestScore) {
+        game2048BestScore = game2048Score;
+        preferences.putInt("2048_best", game2048BestScore);
+      }
+      game2048Over = !canMove2048();
+      needsRedraw = true;
+    }
+  }
+
+  uint16_t game2048TileColor(uint16_t value) {
+    switch (value) {
+      case 2: return 0xDEFB;
+      case 4: return 0xD6B8;
+      case 8: return 0xFD20;
+      case 16: return 0xFC60;
+      case 32: return 0xF9A0;
+      case 64: return 0xF800;
+      case 128: return 0xEEC0;
+      case 256: return 0xE6A0;
+      case 512: return 0xD620;
+      case 1024: return 0xC520;
+      default: return value >= 2048 ? 0xA400 : 0x7BEF;
+    }
+  }
+
+  void draw2048Game() {
+    const int cellSize = 68;
+    const int gap = 6;
+    const int boardX = 58;
+    const int boardY = 92;
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(148, 25);
+    lcd.print("2048");
+    lcd.fillRoundRect(304, 34, 84, 40, 10, 0x1082);
+    lcd.drawRoundRect(304, 34, 84, 40, 10, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(315, 50);
+    lcd.print("NOVO JOGO");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(38, 65);
+    lcd.print("Pontos: ");
+    lcd.print(game2048Score);
+    lcd.print("   Recorde: ");
+    lcd.print(game2048BestScore);
+
+    for (int row = 0; row < 4; ++row) {
+      for (int col = 0; col < 4; ++col) {
+        int x = boardX + col * (cellSize + gap);
+        int y = boardY + row * (cellSize + gap);
+        uint16_t value = game2048Board[row][col];
+        uint16_t background = value == 0 ? 0x2104 : game2048TileColor(value);
+        lcd.fillRoundRect(x, y, cellSize, cellSize, 8, background);
+        if (value != 0) {
+          char valueText[8];
+          snprintf(valueText, sizeof(valueText), "%u",
+                   static_cast<unsigned int>(value));
+          uint8_t textSize = value >= 1024 ? 1 : 2;
+          lcd.setTextSize(textSize);
+          lcd.setTextColor(value <= 4 ? 0x2104 : TFT_WHITE, background);
+          int textWidth = strlen(valueText) * 6 * textSize;
+          lcd.setCursor(x + (cellSize - textWidth) / 2, y + 26);
+          lcd.print(valueText);
+        }
+      }
+    }
+
+    if (game2048Over) {
+      lcd.fillRoundRect(85, 204, 242, 64, 12, 0x2104);
+      lcd.drawRoundRect(85, 204, 242, 64, 12, TFT_RED);
+      lcd.setTextColor(TFT_RED, 0x2104);
+      lcd.setTextSize(2);
+      lcd.setCursor(118, 224);
+      lcd.print("SEM MOVIMENTOS");
+    }
+
+    static const char* const arrows[] = {"<", "^", "v", ">"};
+    for (int i = 0; i < 4; ++i) {
+      int x = 22 + i * 94;
+      lcd.fillRoundRect(x, 393, 82, 48, 10, 0x1082);
+      lcd.drawRoundRect(x, 393, 82, 48, 10, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setTextSize(2);
+      lcd.setCursor(x + 35, 408);
+      lcd.print(arrows[i]);
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(134, 463);
+    lcd.print("Toque abaixo para voltar");
+  }
+
+  void loadTamagotchi() {
+    petHunger = constrain(preferences.getInt("pet_hunger", 75), 0, 100);
+    petHappiness = constrain(preferences.getInt("pet_happy", 75), 0, 100);
+    petEnergy = constrain(preferences.getInt("pet_energy", 80), 0, 100);
+    petCleanliness = constrain(preferences.getInt("pet_clean", 80), 0, 100);
+    lastPetUpdate = millis();
+  }
+
+  void saveTamagotchi() {
+    preferences.putInt("pet_hunger", petHunger);
+    preferences.putInt("pet_happy", petHappiness);
+    preferences.putInt("pet_energy", petEnergy);
+    preferences.putInt("pet_clean", petCleanliness);
+  }
+
+  void updateTamagotchi(unsigned long now) {
+    const unsigned long careInterval = 600000UL;
+    unsigned long elapsed = now - lastPetUpdate;
+    if (elapsed < careInterval) return;
+    int intervals = static_cast<int>(elapsed / careInterval);
+    lastPetUpdate += static_cast<unsigned long>(intervals) * careInterval;
+    petHunger = max(0, petHunger - intervals * 2);
+    petHappiness = max(0, petHappiness - intervals);
+    petEnergy = max(0, petEnergy - intervals);
+    petCleanliness = max(0, petCleanliness - intervals);
+    saveTamagotchi();
+    if (currentScreen == STATE_TAMAGOTCHI) needsRedraw = true;
+  }
+
+  void drawTamagotchiBar(const char* label, int value, int y, uint16_t color) {
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(28, y);
+    lcd.print(label);
+    lcd.drawRoundRect(120, y - 2, 250, 13, 5, 0x7BEF);
+    if (value > 0) {
+      lcd.fillRoundRect(121, y - 1, value * 248 / 100, 11, 4, color);
+    }
+  }
+
+  void drawTamagotchi() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(130, 25);
+    lcd.print("Tamagochi");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(115, 58);
+    lcd.print("Cuide do seu bichinho!");
+
+    uint16_t petColor = petHappiness < 25 ? TFT_ORANGE : appearanceAccentColor();
+    lcd.fillCircle(205, 169, 54, petColor);
+    lcd.fillCircle(167, 127, 17, petColor);
+    lcd.fillCircle(243, 127, 17, petColor);
+    lcd.fillCircle(188, 160, 5, TFT_BLACK);
+    lcd.fillCircle(222, 160, 5, TFT_BLACK);
+    lcd.drawLine(194, 184, 201, 190, TFT_BLACK);
+    lcd.drawLine(201, 190, 209, 190, TFT_BLACK);
+    lcd.drawLine(209, 190, 216, 184, TFT_BLACK);
+
+    const char* mood = petHunger < 25 ? "Com fome" :
+                       petEnergy < 25 ? "Cansado" :
+                       petCleanliness < 25 ? "Precisa de banho" :
+                       petHappiness < 25 ? "Entediado" : "Feliz";
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(180, 232);
+    lcd.print(mood);
+    drawTamagotchiBar("Fome", petHunger, 264, TFT_ORANGE);
+    drawTamagotchiBar("Alegria", petHappiness, 289, TFT_MAGENTA);
+    drawTamagotchiBar("Energia", petEnergy, 314, TFT_GREEN);
+    drawTamagotchiBar("Limpeza", petCleanliness, 339, appearanceAccentColor());
+
+    static const char* const actions[] = {
+      "COMIDA", "BRINCAR", "DORMIR", "BANHO"
+    };
+    for (int i = 0; i < 4; ++i) {
+      int x = 7 + i * 100;
+      lcd.fillRoundRect(x, 374, 96, 54, 10, 0x1082);
+      lcd.drawRoundRect(x, 374, 96, 54, 10, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setTextSize(1);
+      lcd.setCursor(x + 48 - static_cast<int>(strlen(actions[i])) * 3, 397);
+      lcd.print(actions[i]);
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(134, 463);
+    lcd.print("Toque abaixo para voltar");
+  }
+
+  void handleSnakeTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+    } else if (touchY >= 34 && touchY <= 72 &&
+               touchX >= 306 && touchX <= 388) {
+      resetSnakeGame();
+    } else if (touchY >= 330 && touchY <= 376 &&
+               touchX >= 165 && touchX <= 245) {
+      setSnakeDirection(0, -1);
+    } else if (touchY >= 383 && touchY <= 429) {
+      if (touchX >= 80 && touchX <= 160) {
+        setSnakeDirection(-1, 0);
+      } else if (touchX >= 165 && touchX <= 245) {
+        setSnakeDirection(0, 1);
+      } else if (touchX >= 250 && touchX <= 330) {
+        setSnakeDirection(1, 0);
+      }
+    }
+  }
+
+  void handle2048Touch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+    } else if (touchY >= 34 && touchY <= 74 &&
+               touchX >= 304 && touchX <= 388) {
+      reset2048Game();
+    } else if (touchY >= 393 && touchY <= 441) {
+      if (touchX >= 22 && touchX <= 104) {
+        move2048Game(0);
+      } else if (touchX >= 116 && touchX <= 198) {
+        move2048Game(2);
+      } else if (touchX >= 210 && touchX <= 292) {
+        move2048Game(3);
+      } else if (touchX >= 304 && touchX <= 386) {
+        move2048Game(1);
+      }
+    }
+  }
+
+  void handleTamagotchiTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+      return;
+    }
+    if (touchY < 374 || touchY > 428) return;
+
+    if (touchX >= 7 && touchX < 107) {
+      petHunger = min(100, petHunger + 25);
+      petCleanliness = max(0, petCleanliness - 4);
+    } else if (touchX >= 107 && touchX < 207) {
+      petHappiness = min(100, petHappiness + 20);
+      petEnergy = max(0, petEnergy - 14);
+      petHunger = max(0, petHunger - 5);
+    } else if (touchX >= 207 && touchX < 307) {
+      petEnergy = min(100, petEnergy + 30);
+      petHunger = max(0, petHunger - 4);
+    } else if (touchX >= 307 && touchX <= 403) {
+      petCleanliness = min(100, petCleanliness + 35);
+      petHappiness = min(100, petHappiness + 3);
+    } else {
+      return;
+    }
+    saveTamagotchi();
+    needsRedraw = true;
+  }
+
+  void handleNotesListTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY >= 30 && touchY <= 70 &&
+        touchX >= 314 && touchX <= 392) {
+      for (int i = 0; i < NOTE_COUNT; ++i) {
+        if (userNotes[i].isEmpty()) {
+          openNoteEditor(i);
+          return;
+        }
+      }
+      noteStatus = "Limite de 8 notas atingido";
+      needsRedraw = true;
+      return;
+    }
+
+    if (touchY >= 80 && touchY <= 423) {
+      int noteIndex = (touchY - 80) / 43;
+      if (noteIndex < 0 || noteIndex >= NOTE_COUNT) return;
+      if (userNotes[noteIndex].isEmpty()) {
+        openNoteEditor(noteIndex);
+      } else if (touchX >= 342 && touchX <= 390) {
+        deleteNote(noteIndex);
+      } else {
+        openNoteEditor(noteIndex);
+      }
+      return;
+    }
+
+    if (touchY > 450) setScreen(STATE_MENU);
+  }
+
+  void handleNotesEditorTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_VOICE_NOTES);
+      return;
+    }
+
+    if (touchY >= 160 && touchY <= 194 &&
+        touchX >= 12 && touchX <= 402) {
+      int keyIndex = (touchX - 12) / 39;
+      if (keyIndex < 10 && (touchX - 12) % 39 < 36) {
+        static const char* const row = "qwertyuiop";
+        char character[] = {row[keyIndex], '\0'};
+        if (notesUppercase) character[0] -= ('a' - 'A');
+        appendNoteText(character);
+      }
+      return;
+    }
+    if (touchY >= 198 && touchY <= 232 &&
+        touchX >= 24 && touchX <= 384) {
+      int keyIndex = (touchX - 24) / 40;
+      if (keyIndex < 9 && (touchX - 24) % 40 < 36) {
+        static const char* const row = "asdfghjkl";
+        char character[] = {row[keyIndex], '\0'};
+        if (notesUppercase) character[0] -= ('a' - 'A');
+        appendNoteText(character);
+      }
+      return;
+    }
+    if (touchY >= 236 && touchY <= 270) {
+      if (touchX >= 370 && touchX <= 400) {
+        removeLastNoteCharacter();
+      } else if (touchX >= 45 && touchX <= 333) {
+        int keyIndex = (touchX - 45) / 40;
+        if (keyIndex < 7 && (touchX - 45) % 40 < 36) {
+          static const char* const row = "zxcvbnm";
+          char character[] = {row[keyIndex], '\0'};
+          if (notesUppercase) character[0] -= ('a' - 'A');
+          appendNoteText(character);
+        }
+      }
+      return;
+    }
+    if (touchY >= 274 && touchY <= 310) {
+      if (touchX >= 20 && touchX <= 170) {
+        appendNoteText(" ");
+      } else if (touchX >= 174 && touchX <= 216) {
+        appendNoteText(".");
+      } else if (touchX >= 220 && touchX <= 262) {
+        appendNoteText(",");
+      } else if (touchX >= 266 && touchX <= 308) {
+        appendNoteText("?");
+      } else if (touchX >= 312 && touchX <= 390) {
+        notesUppercase = !notesUppercase;
+        needsRedraw = true;
+      }
+      return;
+    }
+    if (touchY >= 314 && touchY <= 349 &&
+        touchX >= 12 && touchX <= 399) {
+      static const char* const accents[] = {
+        "á", "é", "í", "ó", "ú", "ã", "õ", "ç"
+      };
+      int keyIndex = (touchX - 12) / 49;
+      if (keyIndex < 8 && (touchX - 12) % 49 < 44) {
+        appendNoteText(accents[keyIndex]);
+      }
+      return;
+    }
+    if (touchY >= 355 && touchY <= 403) {
+      if (touchX >= 20 && touchX <= 136) {
+        noteStatus = "";
+        setScreen(STATE_VOICE_NOTES);
+      } else if (touchX >= 143 && touchX <= 259) {
+        if (userNotes[selectedNoteIndex].isEmpty()) {
+          noteDraft = "";
+          noteStatus = "Texto apagado";
+          needsRedraw = true;
+        } else {
+          deleteNote(selectedNoteIndex);
+          setScreen(STATE_VOICE_NOTES);
+        }
+      } else if (touchX >= 266 && touchX <= 390) {
+        saveNoteDraft();
+      }
+    }
+  }
+
   void drawCompass() {
     lcd.fillRect(100, 150, 210, 200, TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(100, 50);
     lcd.println("Compasso (I2C IMU)");
@@ -1236,26 +2793,34 @@ void drawStatusBar() {
     lcd.println("Configuracoes");
 
     lcd.setTextSize(1);
-    lcd.setCursor(40, 90);
+    lcd.setCursor(40, 80);
     lcd.print("Brilho: ");
     lcd.print(screenBrightness);
-    lcd.println(" / 255");
-    lcd.setCursor(40, 125);
+    lcd.print(" / 255");
+    lcd.setCursor(190, 80);
+    lcd.print("Toque - / +");
+    lcd.setCursor(40, 108);
     lcd.print("Som (I2S): ");
+    lcd.print(bleepMuted ? "MUDO " : "");
     lcd.print(soundLevel);
     lcd.println("%");
-    lcd.setCursor(40, 160);
+    lcd.setCursor(40, 136);
     lcd.print("Modo Economia: ");
     lcd.println(powerSavingMode ? "ATIVADO" : "DESLIGADO");
-    lcd.setCursor(40, 195);
+    lcd.setCursor(40, 164);
     lcd.print("Timeout Tela: ");
     lcd.print(screenTimeoutSeconds);
     lcd.println(" seg");
 
+    lcd.setCursor(40, 192);
+    lcd.print("Nome: ");
+    lcd.print(userName);
+    lcd.print(" (toque para editar)");
+
     String fontLabel = "Fonte: ";
     fontLabel += FONT_OPTIONS[selectedFontIndex].name;
     fontLabel += "  < / >";
-    drawTypography(1, TFT_CYAN, TFT_BLACK, 40, 225, fontLabel.c_str());
+    drawTypography(1, appearanceAccentColor(), TFT_BLACK, 40, 222, fontLabel.c_str());
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     lcd.setCursor(40, 242);
@@ -1264,7 +2829,7 @@ void drawStatusBar() {
     lcd.drawRoundRect(40, 265, 330, 115, 18, 0x2104);
     lcd.fillRoundRect(42, 267, 326, 111, 16, 0x1082);
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_CYAN, 0x1082);
+    lcd.setTextColor(appearanceAccentColor(), 0x1082);
     lcd.setCursor(60, 285);
     lcd.print("ATUALIZACAO DE FIRMWARE");
     lcd.setTextColor(TFT_WHITE, 0x1082);
@@ -1276,11 +2841,97 @@ void drawStatusBar() {
     lcd.setTextColor(updateAvailable ? TFT_GREEN : TFT_YELLOW, 0x1082);
     lcd.setCursor(60, 355);
     lcd.print(updateAvailable ? "TOQUE PARA ATUALIZAR" : "TOQUE PARA VERIFICAR");
+
+    static const char* const quickLabels[] = {
+      "ENERG", "SOM", "HORA", "ALERT", "VISUAL"
+    };
+    static const int quickIcons[] = {7, 18, 8, 17, 9};
+    static const int quickX[] = {4, 85, 166, 247, 328};
+    for (int i = 0; i < 5; ++i) {
+      lcd.fillRoundRect(quickX[i], 397, 78, 48, 12, 0x1082);
+      lcd.drawRoundRect(quickX[i], 397, 78, 48, 12, 0x7BEF);
+      drawMenuIcon(quickIcons[i], quickX[i] + 13, 421, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(quickX[i] + 26, 417);
+      lcd.print(quickLabels[i]);
+    }
+  }
+
+  void drawAppearanceSettings() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(128, 27);
+    lcd.println("Aparencia");
+
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(32, 73);
+    lcd.print("Cor de destaque");
+    for (int i = 0; i < APPEARANCE_COLOR_COUNT; ++i) {
+      int centerX = 50 + i * 62;
+      lcd.drawCircle(centerX, 119, 22,
+                     i == appearanceColorIndex ? TFT_WHITE : TFT_DARKGREY);
+      lcd.fillCircle(centerX, 119, 16, APPEARANCE_ACCENT_COLORS[i]);
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(175, 151);
+    lcd.print(APPEARANCE_COLOR_NAMES[appearanceColorIndex]);
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(32, 184);
+    lcd.print("Mostrador");
+    lcd.fillRoundRect(32, 201, 72, 58, 12, 0x1082);
+    lcd.drawRoundRect(32, 201, 72, 58, 12, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(62, 221);
+    lcd.print("<");
+    lcd.fillRoundRect(112, 201, 186, 58, 12, 0x1082);
+    lcd.drawRoundRect(112, 201, 186, 58, 12, 0x7BEF);
+    lcd.setTextColor(appearanceAccentColor(), 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(132, 226);
+    lcd.print(WATCH_FACE_STYLE_NAMES[watchFaceStyle]);
+    lcd.fillRoundRect(306, 201, 72, 58, 12, 0x1082);
+    lcd.drawRoundRect(306, 201, 72, 58, 12, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(336, 221);
+    lcd.print(">");
+
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(45, 277);
+    lcd.print("O estilo escolhido aparece no mostrador principal.");
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(32, 319);
+    lcd.print("Fonte");
+    lcd.fillRoundRect(32, 336, 72, 58, 12, 0x1082);
+    lcd.drawRoundRect(32, 336, 72, 58, 12, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(62, 356);
+    lcd.print("<");
+    lcd.fillRoundRect(112, 336, 186, 58, 12, 0x1082);
+    lcd.drawRoundRect(112, 336, 186, 58, 12, 0x7BEF);
+    lcd.setTextColor(appearanceAccentColor(), 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(132, 361);
+    lcd.print(FONT_OPTIONS[selectedFontIndex].name);
+    lcd.fillRoundRect(306, 336, 72, 58, 12, 0x1082);
+    lcd.drawRoundRect(306, 336, 72, 58, 12, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(336, 356);
+    lcd.print(">");
+
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(35, 463);
+    lcd.print("Toque abaixo para voltar");
   }
 
   void drawGallery() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(95, 40);
     lcd.println("Galeria (LittleFS)");
@@ -1332,7 +2983,11 @@ void drawStatusBar() {
     lcd.setCursor(40, 210);
     lcd.println("Display: CO5300 QSPI | Touch: FT3168");
     lcd.setCursor(40, 250);
-    lcd.println("Firmware OS: v4.0 Full Hardware");
+    lcd.print("Firmware instalado: v");
+    lcd.println(FIRMWARE_VERSION);
+    lcd.setCursor(40, 285);
+    lcd.print("Estado OTA: ");
+    lcd.println(updateStatusMessage);
   }
 
   void drawConnectivity() {
@@ -1355,68 +3010,403 @@ void drawStatusBar() {
   }
 
   void drawPowerSaving() {
-    powerSavingMode = !powerSavingMode;
-    if (powerSavingMode) {
-      screenBrightness = 60;
-    } else {
-      screenBrightness = 180;
-    }
-    displayPanel->setBrightness(screenBrightness);
-    saveSettings();
-
-    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
-    lcd.setTextSize(2);
-    lcd.setCursor(80, 150);
-    lcd.println("Economia de Bateria");
-    lcd.setTextSize(1);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(90, 220);
-    lcd.print("Status: ");
-    lcd.println(powerSavingMode ? "LIGADO (Brilho Baixo)" : "DESLIGADO");
-    delay(2000);
-    currentScreen = STATE_SETTINGS;
-    drawSettings();
+    drawBrightnessCtrl();
   }
 
   void drawBrightnessCtrl() {
-    lcd.fillRect(40, 150, 330, 150, TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(100, 60);
-    lcd.println("Ajuste de Brilho");
+    lcd.setCursor(92, 28);
+    lcd.println("Energia e Tela");
 
-    lcd.setTextSize(3);
-    lcd.setCursor(150, 180);
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(54, 72);
+    lcd.print("Brilho");
+    lcd.setTextSize(2);
+    lcd.setCursor(146, 66);
     lcd.print(screenBrightness);
-    lcd.println(" / 255");
+    lcd.print(" / 255");
+
+    lcd.drawRoundRect(55, 103, 302, 16, 8, TFT_DARKGREY);
+    int brightnessWidth = screenBrightness * 300 / 255;
+    if (brightnessWidth > 0) {
+      lcd.fillRoundRect(56, 104, brightnessWidth, 14, 7, appearanceAccentColor());
+    }
+
+    lcd.fillRoundRect(35, 137, 92, 54, 12, 0x1082);
+    lcd.drawRoundRect(35, 137, 92, 54, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(2);
+    lcd.setCursor(72, 155);
+    lcd.print("-");
+
+    lcd.fillRoundRect(160, 137, 92, 54, 12, 0x1082);
+    lcd.drawRoundRect(160, 137, 92, 54, 12, TFT_YELLOW);
+    lcd.setTextSize(1);
+    lcd.setCursor(174, 160);
+    lcd.print("PADRAO");
+
+    lcd.fillRoundRect(285, 137, 92, 54, 12, 0x1082);
+    lcd.drawRoundRect(285, 137, 92, 54, 12, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(322, 155);
+    lcd.print("+");
+
+    lcd.fillRoundRect(30, 207, 170, 58, 12, 0x1082);
+    lcd.drawRoundRect(30, 207, 170, 58, 12,
+                      powerSavingMode ? TFT_GREEN : TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(49, 222);
+    lcd.print("Economia: ");
+    lcd.println(powerSavingMode ? "ATIVA" : "INATIVA");
+    lcd.setCursor(49, 242);
+    lcd.print(powerSavingMode ? "Brilho limitado a 60" : "Brilho normal");
+
+    lcd.fillRoundRect(210, 207, 170, 58, 12, 0x1082);
+    lcd.drawRoundRect(210, 207, 170, 58, 12,
+                      aodEnabled ? appearanceAccentColor() : TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(232, 222);
+    lcd.print("AOD: ");
+    lcd.println(aodEnabled ? "ATIVADO" : "DESATIVADO");
+    lcd.setCursor(232, 242);
+    lcd.print(aodEnabled ? "Relogio ao apagar" : "Tela apaga total");
+
+    lcd.fillRoundRect(30, 282, 65, 48, 10, 0x1082);
+    lcd.drawRoundRect(30, 282, 65, 48, 10, appearanceAccentColor());
+    lcd.setTextSize(2);
+    lcd.setCursor(57, 295);
+    lcd.print("-");
+    lcd.fillRoundRect(315, 282, 65, 48, 10, 0x1082);
+    lcd.drawRoundRect(315, 282, 65, 48, 10, appearanceAccentColor());
+    lcd.setCursor(342, 295);
+    lcd.print("+");
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(120, 292);
+    lcd.print("Timeout da tela");
+    lcd.setTextSize(2);
+    lcd.setCursor(165, 310);
+    lcd.print(screenTimeoutSeconds);
+    lcd.print(" s");
 
     lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(35, 355);
+    lcd.println("Brilho ajustavel em passos de 15");
+    lcd.setCursor(35, 376);
+    lcd.println("ECO reduz brilho para economizar energia");
+    lcd.setCursor(35, 397);
+    lcd.println("AOD mostra o relogio com tela apagada");
+    lcd.setCursor(35, 463);
+    lcd.print("Toque na borda inferior para voltar");
+  }
+
+  void initializeDateTimeDraft() {
+    if (getLocalTime(&dateTimeDraft, 100)) {
+      dateTimeStatus = "Relogio atual carregado";
+      return;
+    }
+
+    char monthName[4] = {0};
+    int day = 1;
+    int year = 2026;
+    int hour = 12;
+    int minute = 0;
+    int second = 0;
+    sscanf(__DATE__, "%3s %d %d", monthName, &day, &year);
+    sscanf(__TIME__, "%d:%d:%d", &hour, &minute, &second);
+
+    static const char* const monthNames[12] = {
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    };
+    int month = 0;
+    for (int i = 0; i < 12; ++i) {
+      if (strcmp(monthName, monthNames[i]) == 0) {
+        month = i;
+        break;
+      }
+    }
+    dateTimeDraft = {};
+    dateTimeDraft.tm_year = year - 1900;
+    dateTimeDraft.tm_mon = month;
+    dateTimeDraft.tm_mday = day;
+    dateTimeDraft.tm_hour = hour;
+    dateTimeDraft.tm_min = minute;
+    dateTimeDraft.tm_sec = second;
+    dateTimeDraft.tm_isdst = -1;
+    dateTimeStatus = "Hora aproximada; confira e salve";
+  }
+
+  void adjustDateTimeField(int field, int direction) {
+    if (field == 5) {
+      timezoneOffsetSeconds = constrain(
+        timezoneOffsetSeconds + direction * 30 * 60,
+        -12 * 3600, 14 * 3600);
+      configTime(timezoneOffsetSeconds, 0,
+                 "pool.ntp.org", "time.nist.gov");
+      saveSettings();
+      dateTimeStatus = "Fuso horario salvo";
+      return;
+    }
+
+    switch (field) {
+      case 0:
+        dateTimeDraft.tm_year = constrain(
+          dateTimeDraft.tm_year + direction, 100, 199);
+        break;
+      case 1:
+        dateTimeDraft.tm_mon =
+          (dateTimeDraft.tm_mon + direction + 12) % 12;
+        break;
+      case 2: {
+        int month = dateTimeDraft.tm_mon;
+        int year = dateTimeDraft.tm_year + 1900;
+        int daysInMonth = (month == 1)
+          ? (((year % 4 == 0 && year % 100 != 0) || year % 400 == 0)
+              ? 29 : 28)
+          : ((month == 3 || month == 5 || month == 8 || month == 10)
+              ? 30 : 31);
+        dateTimeDraft.tm_mday += direction;
+        if (dateTimeDraft.tm_mday > daysInMonth) dateTimeDraft.tm_mday = 1;
+        if (dateTimeDraft.tm_mday < 1) dateTimeDraft.tm_mday = daysInMonth;
+        break;
+      }
+      case 3:
+        dateTimeDraft.tm_hour =
+          (dateTimeDraft.tm_hour + direction + 24) % 24;
+        break;
+      case 4:
+        dateTimeDraft.tm_min =
+          (dateTimeDraft.tm_min + direction + 60) % 60;
+        break;
+    }
+
+    if (field == 0 || field == 1) {
+      int month = dateTimeDraft.tm_mon;
+      int year = dateTimeDraft.tm_year + 1900;
+      int daysInMonth = (month == 1)
+        ? (((year % 4 == 0 && year % 100 != 0) || year % 400 == 0)
+            ? 29 : 28)
+        : ((month == 3 || month == 5 || month == 8 || month == 10)
+            ? 30 : 31);
+      if (dateTimeDraft.tm_mday > daysInMonth) {
+        dateTimeDraft.tm_mday = daysInMonth;
+      }
+    }
+    dateTimeStatus = "Alteracoes pendentes";
+  }
+
+  void saveDateTimeDraft() {
+    struct tm adjustedTime = dateTimeDraft;
+    adjustedTime.tm_sec = 0;
+    adjustedTime.tm_isdst = -1;
+    time_t epoch = mktime(&adjustedTime);
+    if (epoch < 946684800) {
+      dateTimeStatus = "Data invalida; ajuste o ano";
+      Serial.println("Relogio: data rejeitada (anterior a 2000).");
+      needsRedraw = true;
+      return;
+    }
+
+    struct timeval newTime;
+    newTime.tv_sec = epoch;
+    newTime.tv_usec = 0;
+    if (settimeofday(&newTime, nullptr) != 0) {
+      dateTimeStatus = "Falha ao ajustar relogio";
+      Serial.println("Relogio: settimeofday falhou.");
+      needsRedraw = true;
+      return;
+    }
+    dateTimeDraft = adjustedTime;
+    saveSettings();
+    dateTimeStatus = "Data e hora aplicadas";
+    Serial.println("Relogio: data e hora ajustadas manualmente.");
+    needsRedraw = true;
+  }
+
+  void requestNtpSync() {
+    if (WiFi.status() != WL_CONNECTED) {
+      dateTimeStatus = "Wi-Fi desconectado; use ajuste manual";
+      needsRedraw = true;
+      return;
+    }
+    configTime(timezoneOffsetSeconds, 0,
+               "pool.ntp.org", "time.nist.gov");
+    dateTimeStatus = "Sincronizacao NTP solicitada";
+    needsRedraw = true;
+  }
+
+  void drawDateTimeSettings() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(94, 24);
+    lcd.println("Data e Hora");
+    lcd.setTextSize(1);
     lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-    lcd.setCursor(80, 260);
-    lcd.println("Envie '+' para subir ou '-' para descer");
+    lcd.setCursor(32, 54);
+    lcd.print(dateTimeStatus);
+
+    int timezoneMinutes = timezoneOffsetSeconds / 60;
+    int absoluteTimezone = abs(timezoneMinutes);
+    char timezoneLabel[16];
+    snprintf(timezoneLabel, sizeof(timezoneLabel), "UTC%c%02d:%02d",
+             timezoneMinutes < 0 ? '-' : '+',
+             absoluteTimezone / 60, absoluteTimezone % 60);
+    char values[6][16];
+    snprintf(values[0], sizeof(values[0]), "%04d",
+             dateTimeDraft.tm_year + 1900);
+    snprintf(values[1], sizeof(values[1]), "%02d",
+             dateTimeDraft.tm_mon + 1);
+    snprintf(values[2], sizeof(values[2]), "%02d",
+             dateTimeDraft.tm_mday);
+    snprintf(values[3], sizeof(values[3]), "%02d",
+             dateTimeDraft.tm_hour);
+    snprintf(values[4], sizeof(values[4]), "%02d",
+             dateTimeDraft.tm_min);
+    snprintf(values[5], sizeof(values[5]), "%s", timezoneLabel);
+
+    static const char* const labels[6] = {
+      "Ano", "Mes", "Dia", "Hora", "Minuto", "Fuso"
+    };
+    for (int i = 0; i < 6; ++i) {
+      int y = 78 + i * 49;
+      lcd.fillRoundRect(25, y, 360, 43, 10, 0x1082);
+      lcd.drawRoundRect(25, y, 360, 43, 10, 0x7BEF);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(42, y + 16);
+      lcd.print(labels[i]);
+      lcd.setTextColor(appearanceAccentColor(), 0x1082);
+      lcd.setCursor(142, y + 16);
+      lcd.print(values[i]);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(246, y + 16);
+      lcd.print("-");
+      lcd.setCursor(320, y + 16);
+      lcd.print("+");
+    }
+
+    lcd.fillRoundRect(25, 383, 175, 47, 10, 0x1082);
+    lcd.drawRoundRect(25, 383, 175, 47, 10, TFT_GREEN);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(83, 401);
+    lcd.print("SALVAR");
+
+    lcd.fillRoundRect(210, 383, 175, 47, 10, 0x1082);
+    lcd.drawRoundRect(210, 383, 175, 47, 10, appearanceAccentColor());
+    lcd.setCursor(265, 401);
+    lcd.print("SINCRONIZAR NTP");
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(105, 463);
+    lcd.print("Toque abaixo para voltar");
   }
 
   void drawSoundCtrl() {
-    lcd.fillRect(40, 150, 330, 150, TFT_BLACK);
+    lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(100, 60);
-    lcd.println("Nivel de Som (I2S)");
+    lcd.setCursor(125, 38);
+    lcd.println("Som e Alertas");
 
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setTextSize(3);
-    lcd.setCursor(160, 180);
+    lcd.setCursor(175, 115);
     lcd.print(soundLevel);
     lcd.println("%");
 
+    lcd.drawRoundRect(55, 190, 302, 18, 8, TFT_DARKGREY);
+    int volumeWidth = soundLevel * 3;
+    if (volumeWidth > 0) {
+      lcd.fillRoundRect(56, 191, volumeWidth, 16, 7, appearanceAccentColor());
+    }
+
+    lcd.fillRoundRect(35, 235, 92, 65, 12, 0x1082);
+    lcd.drawRoundRect(35, 235, 92, 65, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(2);
+    lcd.setCursor(72, 258);
+    lcd.print("-");
+
+    lcd.fillRoundRect(160, 235, 92, 65, 12, bleepMuted ? TFT_RED : 0x1082);
+    lcd.drawRoundRect(160, 235, 92, 65, 12, bleepMuted ? TFT_RED : TFT_GREEN);
+    lcd.setTextColor(TFT_WHITE, bleepMuted ? TFT_RED : 0x1082);
     lcd.setTextSize(1);
+    lcd.setCursor(178, 262);
+    lcd.print(bleepMuted ? "MUDO" : "SOM ON");
+
+    lcd.fillRoundRect(285, 235, 92, 65, 12, 0x1082);
+    lcd.drawRoundRect(285, 235, 92, 65, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(2);
+    lcd.setCursor(322, 258);
+    lcd.print("+");
+
+    lcd.fillRoundRect(85, 335, 242, 58, 14, 0x2104);
+    lcd.drawRoundRect(85, 335, 242, 58, 14, TFT_MAGENTA);
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_WHITE, 0x2104);
+    lcd.setCursor(164, 361);
+    lcd.print("TESTAR SOM");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(42, 418);
+    lcd.print(bleepStatus);
+    lcd.setCursor(42, 447);
+    lcd.print("Toque na borda inferior para voltar");
+  }
+
+  void drawNotificationSettings() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(67, 38);
+    lcd.println("Notificacoes");
+
+    lcd.fillRoundRect(30, 105, 350, 78, 14, 0x1082);
+    lcd.drawRoundRect(30, 105, 350, 78, 14,
+                      notificationsEnabled ? TFT_GREEN : TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setTextSize(1);
+    lcd.setCursor(52, 127);
+    lcd.println("Notificacoes no relogio");
+    lcd.setTextColor(notificationsEnabled ? TFT_GREEN : TFT_ORANGE, 0x1082);
+    lcd.setCursor(52, 151);
+    lcd.println(notificationsEnabled ? "ATIVADAS" : "DESATIVADAS");
+
+    lcd.fillRoundRect(30, 200, 350, 78, 14, 0x1082);
+    lcd.drawRoundRect(30, 200, 350, 78, 14,
+                      notificationSoundsEnabled ? TFT_GREEN : TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(52, 222);
+    lcd.println("Som para alertas");
+    lcd.setTextColor(notificationSoundsEnabled ? TFT_GREEN : TFT_ORANGE, 0x1082);
+    lcd.setCursor(52, 246);
+    lcd.println(notificationSoundsEnabled ? "ATIVADO" : "DESATIVADO");
+
+    lcd.fillRoundRect(85, 315, 242, 58, 14, 0x2104);
+    lcd.drawRoundRect(85, 315, 242, 58, 14, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x2104);
+    lcd.setCursor(156, 341);
+    lcd.println("TESTAR ALERTA");
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(38, 397);
+    lcd.println("Recebimento do celular via BLE");
+    lcd.setCursor(38, 417);
+    lcd.println("ainda nao esta implementado.");
     lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-    lcd.setCursor(80, 260);
-    lcd.println("Envie '+' para subir ou '-' para descer");
+    lcd.setCursor(38, 443);
+    lcd.print(notificationSettingsStatus);
   }
 
   void drawWeather() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(110, 40);
     lcd.println("Previsao do Tempo");
@@ -1493,7 +3483,7 @@ void drawStatusBar() {
 
   void drawRealCompass() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(80, 40);
     lcd.println("Bussola Real IMU");
@@ -1554,42 +3544,1030 @@ void drawStatusBar() {
 
   void drawGpsTracker() {
     lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(64, 24);
+    lcd.println("Rastreador de Satelites");
+
+    bool satelliteDataFresh = gpsLastSatelliteUpdate != 0 &&
+      millis() - gpsLastSatelliteUpdate <= 10000UL;
+    size_t satelliteCount = satelliteDataFresh ? gpsSatelliteCount : 0;
+    size_t pageCount = (satelliteCount + 11) / 12;
+    if (pageCount == 0) pageCount = 1;
+    if (gpsSatellitePage >= pageCount) gpsSatellitePage = pageCount - 1;
+
+    lcd.setTextSize(1);
+    lcd.setTextColor(gpsFix ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    lcd.setCursor(24, 65);
+    lcd.print(gpsFix ? "FIX valido" : "Sem fix GPS");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(220, 65);
+    lcd.print("Visiveis: ");
+    lcd.print(satelliteCount);
+    lcd.print("  Em uso: ");
+    lcd.print(gpsSatellites);
+
+    if (satelliteCount == 0) {
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(85, 220);
+      lcd.println("Aguardando sentencas NMEA GSV...");
+      lcd.setCursor(75, 246);
+      lcd.println("Verifique antena, TX e GPIO44.");
+    } else {
+      const size_t firstSatellite = gpsSatellitePage * 12;
+      const size_t endSatellite =
+        min(satelliteCount, firstSatellite + static_cast<size_t>(12));
+      for (size_t index = firstSatellite; index < endSatellite; ++index) {
+        size_t localIndex = index - firstSatellite;
+        int x = 18 + static_cast<int>(localIndex % 2) * 194;
+        int y = 96 + static_cast<int>(localIndex / 2) * 52;
+        lcd.fillRoundRect(x, y, 184, 46, 7, 0x1082);
+        lcd.drawRoundRect(x, y, 184, 46, 7, 0x39E7);
+        lcd.setTextColor(TFT_WHITE, 0x1082);
+        lcd.setCursor(x + 8, y + 8);
+        lcd.print(gpsSatelliteSystems[index]);
+        lcd.print(gpsSatelliteIds[index]);
+        lcd.setCursor(x + 62, y + 8);
+        lcd.print("EL ");
+        lcd.print(gpsSatelliteElevations[index]);
+        lcd.print(" AZ ");
+        lcd.print(gpsSatelliteAzimuths[index]);
+
+        lcd.setCursor(x + 8, y + 29);
+        lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
+        lcd.print("SNR");
+        int signal = gpsSatelliteSnr[index];
+        uint16_t signalColor = signal >= 30 ? TFT_GREEN :
+          (signal >= 15 ? TFT_YELLOW : TFT_RED);
+        lcd.drawRoundRect(x + 38, y + 27, 105, 12, 4, 0x7BEF);
+        int barWidth = min(50, signal) * 2;
+        if (barWidth > 0) {
+          lcd.fillRoundRect(x + 40, y + 29, barWidth, 8, 3, signalColor);
+        }
+        lcd.setTextColor(TFT_WHITE, 0x1082);
+        lcd.setCursor(x + 148, y + 29);
+        if (signal > 0) {
+          lcd.print(signal);
+        } else {
+          lcd.print("--");
+        }
+      }
+    }
+
+    if (pageCount > 1) {
+      lcd.drawRoundRect(22, 420, 78, 40, 8, TFT_DARKGREY);
+      lcd.setTextColor(gpsSatellitePage > 0 ? TFT_WHITE : TFT_DARKGREY,
+                       TFT_BLACK);
+      lcd.setCursor(55, 436);
+      lcd.print("<");
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.setCursor(160, 436);
+      lcd.print(gpsSatellitePage + 1);
+      lcd.print("/");
+      lcd.print(pageCount);
+      lcd.drawRoundRect(310, 420, 78, 40, 8, TFT_DARKGREY);
+      lcd.setTextColor(gpsSatellitePage + 1 < pageCount ?
+                         TFT_WHITE : TFT_DARKGREY, TFT_BLACK);
+      lcd.setCursor(344, 436);
+      lcd.print(">");
+    }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(45, 480);
+    lcd.println("GPS NMEA 9600 baud | toque abaixo para voltar");
+  }
+
+  bool initializeAirMouseSensor() {
+    if (!airMouseImu.begin(Wire, QMI8658_L_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
+      Serial.println("Air Mouse: QMI8658 nao encontrado no endereco 0x6B.");
+      return false;
+    }
+    if (airMouseImu.configGyroscope(
+          SensorQMI8658::GYR_RANGE_256DPS,
+          SensorQMI8658::GYR_ODR_224_2Hz,
+          SensorQMI8658::LPF_MODE_0) != 0 ||
+        !airMouseImu.enableGyroscope()) {
+      Serial.println("Air Mouse: falha ao configurar o giroscopio QMI8658.");
+      return false;
+    }
+    Serial.println("Air Mouse: giroscopio QMI8658 pronto.");
+    return true;
+  }
+
+  void sendAirMouseReport(uint8_t buttons, int8_t x, int8_t y, int8_t wheel) {
+    if (!airMouseClientConnected || !bleHidDevice) return;
+    AirMouseReport report = {buttons, x, y, wheel};
+    airMouseInputReport.setValue(
+      reinterpret_cast<uint8_t*>(&report), sizeof(report));
+    airMouseInputReport.notify();
+  }
+
+  void updateAirMouse(unsigned long now) {
+    if (airMouseClickReleaseAt != 0 &&
+        static_cast<int32_t>(now - airMouseClickReleaseAt) >= 0) {
+      airMouseButtons = 0;
+      airMouseClickReleaseAt = 0;
+      sendAirMouseReport(0, 0, 0, 0);
+    }
+    if (!airMouseEnabled || currentScreen != STATE_AIR_MOUSE ||
+        !airMouseSensorReady || !airMouseClientConnected ||
+        now - airMouseLastSampleMillis < 20UL) {
+      return;
+    }
+
+    float gyroX;
+    float gyroY;
+    float gyroZ;
+    if (!airMouseImu.getGyroscope(gyroX, gyroY, gyroZ)) return;
+    if (airMouseLastSampleMillis == 0) {
+      airMouseLastSampleMillis = now;
+      return;
+    }
+
+    float elapsedSeconds =
+      static_cast<float>(now - airMouseLastSampleMillis) / 1000.0f;
+    airMouseLastSampleMillis = now;
+    if (elapsedSeconds > 0.1f) return;
+
+    airMouseLastSampleX = gyroZ;
+    airMouseLastSampleY = gyroX;
+    if (fabsf(gyroZ) < 2.0f) gyroZ = 0.0f;
+    if (fabsf(gyroX) < 2.0f) gyroX = 0.0f;
+
+    airMouseRemainderX += gyroZ * elapsedSeconds * airMouseSensitivity;
+    airMouseRemainderY -= gyroX * elapsedSeconds * airMouseSensitivity;
+    int movementX = static_cast<int>(airMouseRemainderX);
+    int movementY = static_cast<int>(airMouseRemainderY);
+    int8_t reportX = constrain(movementX, -127, 127);
+    int8_t reportY = constrain(movementY, -127, 127);
+    airMouseRemainderX -= reportX;
+    airMouseRemainderY -= reportY;
+    if (reportX != 0 || reportY != 0) {
+      sendAirMouseReport(airMouseButtons, reportX, reportY, 0);
+    }
+  }
+
+  void drawAirMouse() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(145, 28);
+    lcd.println("Air Mouse");
+
+    lcd.setTextSize(1);
+    lcd.setTextColor(airMouseClientConnected ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(34, 72);
+    lcd.print("Bluetooth: ");
+    lcd.println(airMouseClientConnected ? "conectado" : "aguardando pareamento");
+    lcd.setTextColor(airMouseSensorReady ? TFT_GREEN : TFT_RED, TFT_BLACK);
+    lcd.setCursor(34, 95);
+    lcd.print("Sensor QMI8658: ");
+    lcd.println(airMouseSensorReady ? "pronto" : "indisponivel");
+
+    uint16_t toggleColor = airMouseEnabled ? TFT_GREEN : 0x7BEF;
+    lcd.fillRoundRect(95, 122, 220, 68, 20, 0x1082);
+    lcd.drawRoundRect(95, 122, 220, 68, 20, toggleColor);
+    lcd.setTextColor(toggleColor, 0x1082);
+    lcd.setTextSize(2);
+    lcd.setCursor(139, 148);
+    lcd.println(airMouseEnabled ? "PAUSAR" : "INICIAR");
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(42, 218);
+    lcd.print("Sensibilidade: ");
+    lcd.print(airMouseSensitivity, 1);
+    lcd.drawRoundRect(37, 235, 82, 42, 10, TFT_LIGHTGREY);
+    lcd.setCursor(73, 251);
+    lcd.print("-");
+    lcd.drawRoundRect(291, 235, 82, 42, 10, TFT_LIGHTGREY);
+    lcd.setCursor(327, 251);
+    lcd.print("+");
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(42, 296);
+    lcd.print("Movimento gZ/gX: ");
+    lcd.print(airMouseLastSampleX, 1);
+    lcd.print(" / ");
+    lcd.println(airMouseLastSampleY, 1);
+
+    lcd.fillRoundRect(22, 333, 176, 58, 12, 0x1082);
+    lcd.drawRoundRect(22, 333, 176, 58, 12, TFT_GREEN);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(74, 357);
+    lcd.print("CLIQUE ESQ.");
+    lcd.fillRoundRect(212, 333, 176, 58, 12, 0x1082);
+    lcd.drawRoundRect(212, 333, 176, 58, 12, TFT_ORANGE);
+    lcd.setCursor(263, 357);
+    lcd.print("CLIQUE DIR.");
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(32, 419);
+    lcd.println("Pareie \"Smartwatch_OS_V4\" nas configuracoes Bluetooth.");
+    lcd.setCursor(45, 445);
+    lcd.println("Ative o mouse e mova o pulso para controlar o cursor.");
+    lcd.setCursor(166, 480);
+    lcd.println("Toque para voltar");
+  }
+
+  bool writeBleepCodecRegister(uint8_t reg, uint8_t value) {
+    Wire.beginTransmission(0x18);
+    Wire.write(reg);
+    Wire.write(value);
+    return Wire.endTransmission() == 0;
+  }
+
+  bool initializeBleepAudio() {
+    if (bleepAudioReady) {
+      return true;
+    }
+
+    pinMode(46, OUTPUT);
+    digitalWrite(46, HIGH);
+    if (!bleepI2SStarted) {
+      bleepI2S.setPins(41, 45, 40, 42, 16);
+      if (!bleepI2S.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_16BIT,
+                          I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH)) {
+        bleepStatus = "Falha ao iniciar I2S";
+        Serial.println("Bleep Mixer: falha ao iniciar o barramento I2S.");
+        return false;
+      }
+      bleepI2SStarted = true;
+    }
+
+    static const uint8_t codecSetup[][2] = {
+      {0x00, 0x1F}, {0x00, 0x00}, {0x00, 0x80},
+      {0x01, 0x3F}, {0x02, 0x00}, {0x03, 0x10},
+      {0x04, 0x10}, {0x05, 0x00}, {0x06, 0x03},
+      {0x07, 0x00}, {0x08, 0xFF}, {0x09, 0x0C},
+      {0x0A, 0x0C}, {0x0D, 0x01}, {0x0E, 0x02},
+      {0x12, 0x00}, {0x13, 0x10}, {0x14, 0x1A},
+      {0x1C, 0x6A}, {0x37, 0x08}
+    };
+
+    for (size_t i = 0; i < sizeof(codecSetup) / sizeof(codecSetup[0]); ++i) {
+      if (!writeBleepCodecRegister(codecSetup[i][0], codecSetup[i][1])) {
+        bleepStatus = "Codec ES8311 indisponivel";
+        Serial.println("Bleep Mixer: nao foi possivel configurar o codec ES8311.");
+        return false;
+      }
+    }
+
+    uint8_t codecVolume = soundLevel == 0
+      ? 0
+      : static_cast<uint8_t>((soundLevel * 256 / 100) - 1);
+    if (!writeBleepCodecRegister(0x32, codecVolume)) {
+      bleepStatus = "Falha ao ajustar volume";
+      Serial.println("Bleep Mixer: falha ao ajustar o volume do ES8311.");
+      return false;
+    }
+
+    bleepAudioReady = true;
+    bleepStatus = "Audio ES8311 pronto";
+    return true;
+  }
+
+  void playBleepTone(uint16_t frequency) {
+    if (bleepMuted || soundLevel == 0) {
+      bleepStatus = "Audio silenciado";
+      needsRedraw = true;
+      return;
+    }
+    if (!initializeBleepAudio()) {
+      needsRedraw = true;
+      return;
+    }
+    uint8_t codecVolume = static_cast<uint8_t>((soundLevel * 256 / 100) - 1);
+    if (!writeBleepCodecRegister(0x32, codecVolume)) {
+      bleepStatus = "Falha ao ajustar volume";
+      Serial.println("Bleep Mixer: falha ao ajustar o volume do ES8311.");
+      needsRedraw = true;
+      return;
+    }
+
+    uint32_t totalFrames = 16000UL * 140UL / 1000UL;
+    uint32_t frame = 0;
+    int16_t samples[256 * 2];
+    float phase = 0.0f;
+    float phaseStep = 2.0f * PI * frequency / 16000.0f;
+    int amplitude = 8000 * soundLevel / 100;
+    while (frame < totalFrames) {
+      size_t frames = min(static_cast<uint32_t>(256), totalFrames - frame);
+      for (size_t i = 0; i < frames; ++i) {
+        int16_t sample = static_cast<int16_t>(sin(phase) * amplitude);
+        samples[i * 2] = sample;
+        samples[i * 2 + 1] = sample;
+        phase += phaseStep;
+        if (phase >= 2.0f * PI) {
+          phase -= 2.0f * PI;
+        }
+      }
+
+      size_t byteCount = frames * 2 * sizeof(int16_t);
+      if (bleepI2S.write(reinterpret_cast<const uint8_t*>(samples), byteCount) != byteCount) {
+        bleepStatus = "Falha ao enviar audio";
+        Serial.println("Bleep Mixer: envio de audio incompleto.");
+        needsRedraw = true;
+        return;
+      }
+      frame += frames;
+    }
+
+    bleepStatus = String("Tom ") + frequency + " Hz";
+    needsRedraw = true;
+  }
+
+  void scanI2CDevices() {
+    i2cAddressCount = 0;
+    i2cScanOverflow = false;
+    for (uint8_t address = 0x08; address <= 0x77; ++address) {
+      Wire.beginTransmission(address);
+      if (Wire.endTransmission() == 0) {
+        if (i2cAddressCount < sizeof(i2cAddresses)) {
+          i2cAddresses[i2cAddressCount++] = address;
+        } else {
+          i2cScanOverflow = true;
+        }
+      }
+    }
+    Serial.printf("Scanner I2C: %u endereco(s) detectado(s)%s.\n",
+                  static_cast<unsigned int>(i2cAddressCount),
+                  i2cScanOverflow ? " (lista cheia)" : "");
+  }
+
+  bool isValidAppId(const String& appId) {
+    if (appId.isEmpty() || appId.length() > 24) {
+      return false;
+    }
+    for (size_t i = 0; i < appId.length(); ++i) {
+      char character = appId[i];
+      if (!((character >= 'a' && character <= 'z') ||
+            (character >= '0' && character <= '9') ||
+            character == '-')) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool validateAppManifest(JsonDocument& manifest, const String& expectedId) {
+    String manifestId = manifest["id"] | "";
+    String name = manifest["name"] | "";
+    String version = manifest["version"] | "";
+    String description = manifest["description"] | "";
+    String kind = manifest["kind"] | "";
+    if ((manifest["api"] | 0) != 1 ||
+        !isValidAppId(manifestId) ||
+        manifestId != expectedId ||
+        name.isEmpty() || name.length() > 32 ||
+        version.isEmpty() || version.length() > 16 ||
+        description.length() > 64) {
+      return false;
+    }
+    if (kind == "card") {
+      if (!manifest["title"].is<const char*>() ||
+          !manifest["lines"].is<JsonArray>()) {
+        return false;
+      }
+      String title = manifest["title"] | "";
+      JsonArray lines = manifest["lines"].as<JsonArray>();
+      if (title.isEmpty() || title.length() > 32 || lines.size() > 6) {
+        return false;
+      }
+      for (JsonVariant line : lines) {
+        if (!line.is<const char*>() ||
+            String(line.as<const char*>()).length() > 48) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (kind == "builtin") {
+      String target = manifest["target"] | "";
+      return target == "bleep" || target == "gps" || target == "i2c";
+    }
+    return false;
+  }
+
+  void loadAppCatalog() {
+    appPackageCount = 0;
+    File catalogDirectory = LittleFS.open("/apps/catalog");
+    if (!catalogDirectory || !catalogDirectory.isDirectory()) {
+      appStoreStatus = "Catalogo nao encontrado";
+      Serial.println("App Store: diretorio /apps/catalog indisponivel.");
+      return;
+    }
+
+    File packageFile = catalogDirectory.openNextFile();
+    while (packageFile && appPackageCount < APP_PACKAGE_LIMIT) {
+      if (!packageFile.isDirectory()) {
+        String catalogPath = packageFile.name();
+        if (!catalogPath.startsWith("/")) {
+          catalogPath = "/apps/catalog/" + catalogPath;
+        }
+
+        if (packageFile.size() <= 2048) {
+          JsonDocument manifest;
+          DeserializationError error = deserializeJson(manifest, packageFile);
+          if (!error) {
+            String appId = manifest["id"] | "";
+            if (validateAppManifest(manifest, appId)) {
+              AppPackageEntry& entry = appPackages[appPackageCount++];
+              entry.id = appId;
+              entry.name = manifest["name"] | appId;
+              entry.version = manifest["version"] | "0";
+              entry.description = manifest["description"] | "";
+              entry.catalogPath = catalogPath;
+              entry.installed = LittleFS.exists(
+                (String("/apps/installed/") + appId + ".json").c_str());
+            }
+          } else {
+            Serial.printf("App Store: manifesto invalido (%s).\n",
+                          catalogPath.c_str());
+          }
+        } else {
+          Serial.printf("App Store: manifesto excede o limite (%s).\n",
+                        catalogPath.c_str());
+        }
+      }
+      packageFile.close();
+      packageFile = catalogDirectory.openNextFile();
+    }
+    catalogDirectory.close();
+    size_t storePageCount = (appPackageCount + 2) / 3;
+    if (storePageCount == 0) appStorePage = 0;
+    else if (appStorePage >= storePageCount) appStorePage = storePageCount - 1;
+    size_t installedCount = 0;
+    for (size_t i = 0; i < appPackageCount; ++i) {
+      if (appPackages[i].installed) ++installedCount;
+    }
+    size_t installedPageCount = (installedCount + 2) / 3;
+    if (installedPageCount == 0) installedAppsPage = 0;
+    else if (installedAppsPage >= installedPageCount) {
+      installedAppsPage = installedPageCount - 1;
+    }
+    appStoreStatus = String(appPackageCount) + " pacote(s) no catalogo";
+  }
+
+  void installAppPackage(size_t packageIndex) {
+    if (packageIndex >= appPackageCount) {
+      appStoreStatus = "Pacote invalido";
+      needsRedraw = true;
+      return;
+    }
+    AppPackageEntry& entry = appPackages[packageIndex];
+    File source = LittleFS.open(entry.catalogPath, "r");
+    if (!source || source.size() > 2048) {
+      if (source) source.close();
+      appStoreStatus = "Falha ao abrir pacote";
+      needsRedraw = true;
+      return;
+    }
+
+    JsonDocument manifest;
+    DeserializationError error = deserializeJson(manifest, source);
+    source.close();
+    if (error || !validateAppManifest(manifest, entry.id)) {
+      appStoreStatus = "Pacote invalido ou API incompativel";
+      Serial.printf("App Store: pacote %s rejeitado.\n", entry.id.c_str());
+      needsRedraw = true;
+      return;
+    }
+
+    String installedPath = String("/apps/installed/") + entry.id + ".json";
+    String temporaryPath = installedPath + ".tmp";
+    source = LittleFS.open(entry.catalogPath, "r");
+    File destination = LittleFS.open(temporaryPath, "w");
+    if (!source || source.size() > 2048 || !destination) {
+      if (source) source.close();
+      if (destination) destination.close();
+      LittleFS.remove(temporaryPath);
+      appStoreStatus = "Sem espaco para instalar";
+      needsRedraw = true;
+      return;
+    }
+
+    uint8_t buffer[256];
+    bool copied = true;
+    while (source.available()) {
+      size_t bytesRead = source.read(buffer, sizeof(buffer));
+      if (bytesRead == 0 || destination.write(buffer, bytesRead) != bytesRead) {
+        copied = false;
+        break;
+      }
+    }
+    source.close();
+    destination.close();
+    if (!copied) {
+      LittleFS.remove(temporaryPath);
+      appStoreStatus = "Falha ao gravar pacote";
+      needsRedraw = true;
+      return;
+    }
+
+    LittleFS.remove(installedPath);
+    if (!LittleFS.rename(temporaryPath, installedPath)) {
+      LittleFS.remove(temporaryPath);
+      appStoreStatus = "Falha ao finalizar instalacao";
+      needsRedraw = true;
+      return;
+    }
+    entry.installed = true;
+    appStoreStatus = entry.name + " instalado";
+    Serial.printf("App Store: %s instalado.\n", entry.id.c_str());
+    needsRedraw = true;
+  }
+
+  void uninstallAppPackage(size_t packageIndex) {
+    if (packageIndex >= appPackageCount) {
+      appStoreStatus = "Pacote invalido";
+      needsRedraw = true;
+      return;
+    }
+    AppPackageEntry& entry = appPackages[packageIndex];
+    String installedPath = String("/apps/installed/") + entry.id + ".json";
+    if (!LittleFS.exists(installedPath) || !LittleFS.remove(installedPath)) {
+      appStoreStatus = "Falha ao remover pacote";
+      Serial.printf("App Store: falha ao remover %s.\n", entry.id.c_str());
+      needsRedraw = true;
+      return;
+    }
+    entry.installed = false;
+    size_t installedCount = 0;
+    for (size_t i = 0; i < appPackageCount; ++i) {
+      if (appPackages[i].installed) ++installedCount;
+    }
+    size_t pageCount = (installedCount + 2) / 3;
+    if (pageCount == 0) installedAppsPage = 0;
+    else if (installedAppsPage >= pageCount) installedAppsPage = pageCount - 1;
+    appStoreStatus = entry.name + " removido";
+    Serial.printf("App Store: %s removido.\n", entry.id.c_str());
+    needsRedraw = true;
+  }
+
+  void launchInstalledPackage(const String& appId) {
+    if (!isValidAppId(appId)) {
+      appStoreStatus = "Identificador invalido";
+      return;
+    }
+    String path = String("/apps/installed/") + appId + ".json";
+    File packageFile = LittleFS.open(path, "r");
+    if (!packageFile) {
+      appStoreStatus = "Instale o app pela Loja";
+      loadAppCatalog();
+      setScreen(STATE_APP_STORE);
+      return;
+    }
+    if (packageFile.size() > 2048) {
+      packageFile.close();
+      appStoreStatus = "Pacote instalado excede o limite";
+      needsRedraw = true;
+      return;
+    }
+    JsonDocument manifest;
+    DeserializationError error = deserializeJson(manifest, packageFile);
+    packageFile.close();
+    if (error || !validateAppManifest(manifest, appId)) {
+      appStoreStatus = "Pacote instalado invalido";
+      Serial.printf("App Store: manifesto instalado invalido (%s).\n",
+                    appId.c_str());
+      needsRedraw = true;
+      return;
+    }
+
+    String kind = manifest["kind"] | "";
+    if (kind == "builtin") {
+      String target = manifest["target"] | "";
+      if (target == "bleep") setScreen(STATE_BLEEP_MIXER);
+      else if (target == "gps") setScreen(STATE_GPS_VIEWER);
+      else if (target == "i2c") {
+        setScreen(STATE_I2C_SCANNER);
+        scanI2CDevices();
+      }
+      return;
+    }
+
+    selectedPackageId = appId;
+    setScreen(STATE_INSTALLED_PACKAGE);
+  }
+
+  void updateGpsReceiver() {
+    while (gpsSerial.available() > 0) {
+      char value = static_cast<char>(gpsSerial.read());
+      if (value == '\n') {
+        String fields[24];
+        size_t fieldCount = 0;
+        size_t start = 0;
+        for (size_t i = 0; i <= gpsLine.length() && fieldCount < 24; ++i) {
+          if (i == gpsLine.length() || gpsLine[i] == ',') {
+            fields[fieldCount++] = gpsLine.substring(start, i);
+            start = i + 1;
+          }
+        }
+
+        if (fieldCount >= 8 &&
+            (fields[0] == "$GPRMC" || fields[0] == "$GNRMC")) {
+          gpsFix = fields[2] == "A";
+          if (gpsFix) {
+            double latitudeRaw = fields[3].toDouble();
+            double longitudeRaw = fields[5].toDouble();
+            double latitude = floor(latitudeRaw / 100.0) +
+              fmod(latitudeRaw, 100.0) / 60.0;
+            double longitude = floor(longitudeRaw / 100.0) +
+              fmod(longitudeRaw, 100.0) / 60.0;
+            if (fields[4] == "S") latitude = -latitude;
+            if (fields[6] == "W") longitude = -longitude;
+            gpsLatitude = String(latitude, 6);
+            gpsLongitude = String(longitude, 6);
+            gpsSpeed = String(fields[7].toFloat() * 1.852f, 1);
+            gpsLastFixMillis = millis();
+          }
+        } else if (fieldCount >= 8 &&
+                   (fields[0] == "$GPGGA" || fields[0] == "$GNGGA")) {
+          gpsSatellites = fields[7];
+          if (fields[6] == "0") {
+            gpsFix = false;
+          }
+        } else if (fieldCount >= 4 &&
+                   fields[0].endsWith("GSV") &&
+                   fields[0].length() >= 6) {
+          unsigned long now = millis();
+          if (gpsLastSatelliteUpdate == 0 ||
+              now - gpsLastSatelliteUpdate > 10000UL) {
+            gpsSatelliteCount = 0;
+          }
+          for (size_t i = 0; i < gpsSatelliteCount;) {
+            if (now - gpsSatelliteLastSeen[i] > 10000UL) {
+              --gpsSatelliteCount;
+              if (i < gpsSatelliteCount) {
+                gpsSatelliteIds[i] = gpsSatelliteIds[gpsSatelliteCount];
+                gpsSatelliteElevations[i] =
+                  gpsSatelliteElevations[gpsSatelliteCount];
+                gpsSatelliteAzimuths[i] =
+                  gpsSatelliteAzimuths[gpsSatelliteCount];
+                gpsSatelliteSnr[i] = gpsSatelliteSnr[gpsSatelliteCount];
+                gpsSatelliteLastSeen[i] =
+                  gpsSatelliteLastSeen[gpsSatelliteCount];
+                gpsSatelliteSystems[i][0] =
+                  gpsSatelliteSystems[gpsSatelliteCount][0];
+                gpsSatelliteSystems[i][1] =
+                  gpsSatelliteSystems[gpsSatelliteCount][1];
+                gpsSatelliteSystems[i][2] =
+                  gpsSatelliteSystems[gpsSatelliteCount][2];
+              }
+            } else {
+              ++i;
+            }
+          }
+          char system[3] = {
+            fields[0][1], fields[0][2], '\0'
+          };
+          for (size_t field = 4; field + 3 < fieldCount; field += 4) {
+            int satelliteId = fields[field].toInt();
+            if (satelliteId <= 0) continue;
+
+            size_t satelliteIndex = gpsSatelliteCount;
+            for (size_t i = 0; i < gpsSatelliteCount; ++i) {
+              if (gpsSatelliteIds[i] == satelliteId &&
+                  gpsSatelliteSystems[i][0] == system[0] &&
+                  gpsSatelliteSystems[i][1] == system[1]) {
+                satelliteIndex = i;
+                break;
+              }
+            }
+            if (satelliteIndex == gpsSatelliteCount) {
+              if (gpsSatelliteCount >= GPS_SATELLITE_LIMIT) continue;
+              ++gpsSatelliteCount;
+              gpsSatelliteSystems[satelliteIndex][0] = system[0];
+              gpsSatelliteSystems[satelliteIndex][1] = system[1];
+              gpsSatelliteSystems[satelliteIndex][2] = '\0';
+              gpsSatelliteIds[satelliteIndex] = satelliteId;
+            }
+            gpsSatelliteElevations[satelliteIndex] =
+              constrain(fields[field + 1].toInt(), 0, 90);
+            gpsSatelliteAzimuths[satelliteIndex] =
+              constrain(fields[field + 2].toInt(), 0, 359);
+            gpsSatelliteSnr[satelliteIndex] =
+              constrain(fields[field + 3].toInt(), 0, 99);
+            gpsSatelliteLastSeen[satelliteIndex] = now;
+          }
+          gpsLastSatelliteUpdate = now;
+        }
+        gpsLine = "";
+      } else if (value != '\r') {
+        if (gpsLine.length() < 120) {
+          gpsLine += value;
+        } else {
+          gpsLine = "";
+        }
+      }
+    }
+
+    if (gpsLastFixMillis != 0 && millis() - gpsLastFixMillis > 5000UL) {
+      gpsFix = false;
+    }
+  }
+
+  void drawBleepMixer() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(95, 35);
+    lcd.println("Bleep Mixer");
+
+    static const char* const padLabels[4] = {
+      "C4  262 Hz", "E4  330 Hz", "G4  392 Hz", "C5  523 Hz"
+    };
+    static const uint16_t padColors[4] = {
+      0x015F, 0x07E0, 0xF81F, 0xFD20
+    };
+    for (int pad = 0; pad < 4; ++pad) {
+      int x = 25 + (pad % 2) * 185;
+      int y = 110 + (pad / 2) * 135;
+      lcd.fillRoundRect(x, y, 170, 105, 18, 0x1082);
+      lcd.drawRoundRect(x, y, 170, 105, 18, padColors[pad]);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setTextSize(1);
+      lcd.setCursor(x + 42, y + 47);
+      lcd.print(padLabels[pad]);
+    }
+
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setCursor(55, 390);
+    lcd.print("Volume  -");
+    lcd.print(soundLevel);
+    lcd.print("%  +");
+    lcd.setTextColor(bleepMuted ? TFT_RED : TFT_GREEN, TFT_BLACK);
+    lcd.setCursor(174, 425);
+    lcd.print(bleepMuted ? "SOM DESLIGADO" : "TOQUE AQUI PARA MUTE");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(48, 465);
+    lcd.print(bleepStatus);
+  }
+
+  void drawGpsViewer() {
+    lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(TFT_GREEN, TFT_BLACK);
     lcd.setTextSize(2);
-    lcd.setCursor(100, 40);
-    lcd.println("Rastreador GPS");
+    lcd.setCursor(105, 35);
+    lcd.println("GPS Viewer");
 
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(50, 130);
-    lcd.println("Lat: -23.5505 S");
-    lcd.setCursor(50, 170);
-    lcd.println("Lon: -46.6333 W");
-    lcd.setCursor(50, 210);
-    lcd.println("Velocidade: 0.0 km/h");
-    lcd.setCursor(50, 250);
-    lcd.println("Sats Conectados: 8 (GPS/GLONASS)");
+    lcd.setCursor(48, 120);
+    lcd.print("Status: ");
+    lcd.setTextColor(gpsFix ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    lcd.println(gpsFix ? "FIX valido" : "Aguardando sinal GPS");
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(48, 165);
+    lcd.print("Latitude:  ");
+    lcd.println(gpsLatitude);
+    lcd.setCursor(48, 205);
+    lcd.print("Longitude: ");
+    lcd.println(gpsLongitude);
+    lcd.setCursor(48, 245);
+    lcd.print("Velocidade: ");
+    lcd.print(gpsSpeed);
+    lcd.println(" km/h");
+    lcd.setCursor(48, 285);
+    lcd.print("Satelites: ");
+    lcd.println(gpsSatellites);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(48, 365);
+    lcd.println("GPS externo NMEA 9600 baud");
+    lcd.setCursor(48, 390);
+    lcd.println("TX do GPS -> GPIO44 / GND comum");
+    lcd.setCursor(48, 415);
+    lcd.println("Alimente o modulo conforme datasheet");
+  }
+
+  void drawI2CScanner() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(93, 35);
+    lcd.println("Scanner I2C");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(35, 83);
+    lcd.print(i2cAddressCount);
+    lcd.println(" dispositivo(s) em 0x08-0x77");
+
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    for (size_t i = 0; i < i2cAddressCount; ++i) {
+      int x = 43 + (i % 4) * 84;
+      int y = 125 + (i / 4) * 34;
+      lcd.setCursor(x, y);
+      lcd.print("0x");
+      if (i2cAddresses[i] < 0x10) lcd.print("0");
+      lcd.println(i2cAddresses[i], HEX);
+    }
+    if (i2cAddressCount == 0) {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(50, 180);
+      lcd.println("Nenhum dispositivo encontrado");
+    }
+    if (i2cScanOverflow) {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(50, 390);
+      lcd.println("Lista limitada a 32 dispositivos");
+    }
+    lcd.fillRoundRect(95, 405, 220, 48, 12, 0x1082);
+    lcd.drawRoundRect(95, 405, 220, 48, 12, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(155, 425);
+    lcd.print("REESCANEAR");
+  }
+
+  int appIconIndexForPackage(const String& appId) {
+    if (appId == "bleep-mixer") return 18;
+    if (appId == "gps-viewer") return 19;
+    if (appId == "i2c-scanner") return 20;
+    return 27;
+  }
+
+  void drawAppStore() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(112, 32);
+    lcd.println("Loja de Apps");
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(45, 70);
+    lcd.println("Pacotes locais seguros (API 1)");
+
+    size_t firstPackage = appStorePage * 3;
+    size_t visibleCount = firstPackage < appPackageCount
+      ? min(appPackageCount - firstPackage, static_cast<size_t>(3))
+      : 0;
+    for (size_t row = 0; row < visibleCount; ++row) {
+      size_t i = firstPackage + row;
+      int y = 100 + static_cast<int>(row) * 92;
+      const AppPackageEntry& entry = appPackages[i];
+      lcd.fillRoundRect(25, y, 360, 78, 14, 0x1082);
+      lcd.drawRoundRect(25, y, 360, 78, 14,
+                        entry.installed ? TFT_GREEN : TFT_DARKGREY);
+      lcd.fillCircle(56, y + 39, 19, 0x2104);
+      drawMenuIcon(appIconIndexForPackage(entry.id), 56, y + 39, appearanceAccentColor());
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(84, y + 15);
+      lcd.print(entry.name);
+      lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
+      lcd.setCursor(84, y + 42);
+      lcd.print(entry.description);
+      lcd.setTextColor(entry.installed ? TFT_GREEN : appearanceAccentColor(), 0x1082);
+      lcd.setCursor(280, y + 31);
+      lcd.print(entry.installed ? "REMOVER" : "INSTALAR");
+    }
+
+    if (appPackageCount == 0) {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(55, 180);
+      lcd.println(appStoreStatus);
+    }
+    size_t pageCount = (appPackageCount + 2) / 3;
+    lcd.fillRoundRect(32, 390, 346, 48, 12, 0x1082);
+    lcd.drawRoundRect(32, 390, 346, 48, 12, TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(50, 410);
+    lcd.print("<");
+    lcd.setCursor(145, 410);
+    lcd.print("Abrir / Instalar / Remover");
+    lcd.setCursor(350, 410);
+    lcd.print(">");
+    lcd.setCursor(38, 465);
+    lcd.print(appStoreStatus);
+    if (pageCount > 1) {
+      lcd.setCursor(330, 465);
+      lcd.print(appStorePage + 1);
+      lcd.print("/");
+      lcd.print(pageCount);
+    }
+  }
+
+  void drawInstalledApps() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(100, 32);
+    lcd.println("Apps Instalados");
+
+    size_t firstInstalled = installedAppsPage * 3;
+    size_t installedIndex = 0;
+    size_t row = 0;
+    for (size_t i = 0; i < appPackageCount && row < 3; ++i) {
+      if (!appPackages[i].installed) {
+        continue;
+      }
+      if (installedIndex++ < firstInstalled) {
+        continue;
+      }
+      int y = 100 + static_cast<int>(row) * 92;
+      lcd.fillRoundRect(30, y, 350, 78, 14, 0x1082);
+      lcd.drawRoundRect(30, y, 350, 78, 14, TFT_GREEN);
+      lcd.fillCircle(57, y + 39, 19, 0x2104);
+      drawMenuIcon(appIconIndexForPackage(appPackages[i].id),
+                   57, y + 39, TFT_GREEN);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(84, y + 18);
+      lcd.print(appPackages[i].name);
+      lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
+      lcd.setCursor(84, y + 45);
+      lcd.print("Versao ");
+      lcd.print(appPackages[i].version);
+      row++;
+    }
+
+    if (row == 0) {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setTextSize(1);
+      lcd.setCursor(65, 185);
+      lcd.println("Nenhum app instalado. Visite a Loja.");
+    }
+    size_t installedCount = 0;
+    for (size_t i = 0; i < appPackageCount; ++i) {
+      if (appPackages[i].installed) ++installedCount;
+    }
+    size_t pageCount = (installedCount + 2) / 3;
+    lcd.fillRoundRect(32, 390, 346, 48, 12, 0x1082);
+    lcd.drawRoundRect(32, 390, 346, 48, 12, TFT_DARKGREY);
+    lcd.setTextColor(TFT_WHITE, 0x1082);
+    lcd.setCursor(50, 410);
+    lcd.print("<");
+    lcd.setCursor(145, 410);
+    lcd.print("Toque no app para abrir");
+    lcd.setCursor(350, 410);
+    lcd.print(">");
+    if (pageCount > 1) {
+      lcd.setCursor(330, 465);
+      lcd.print(installedAppsPage + 1);
+      lcd.print("/");
+      lcd.print(pageCount);
+    }
+  }
+
+  void drawInstalledPackage() {
+    String path = String("/apps/installed/") + selectedPackageId + ".json";
+    File packageFile = LittleFS.open(path, "r");
+    if (!packageFile || packageFile.size() > 2048) {
+      if (packageFile) packageFile.close();
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(45, 180);
+      lcd.println("Pacote instalado nao encontrado");
+      return;
+    }
+    JsonDocument manifest;
+    DeserializationError error = deserializeJson(manifest, packageFile);
+    packageFile.close();
+    if (error || !validateAppManifest(manifest, selectedPackageId) ||
+        String(manifest["kind"] | "") != "card") {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.setCursor(45, 180);
+      lcd.println("Este pacote nao e um app de conteudo");
+      return;
+    }
+
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor(45, 42);
+    lcd.println(manifest["title"].as<const char*>());
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    JsonArray lines = manifest["lines"].as<JsonArray>();
+    int y = 125;
+    for (JsonVariant line : lines) {
+      if (y > 385) break;
+      lcd.setCursor(42, y);
+      lcd.println(line.as<const char*>());
+      y += 42;
+    }
   }
 
   void drawBleNotifications() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(90, 40);
     lcd.println("Notificacoes BLE");
 
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+    lcd.setTextColor(notificationsEnabled ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
     lcd.setCursor(40, 120);
-    lcd.println("[WhatsApp] Joao Silva:");
+    lcd.print("Notificacoes no relogio: ");
+    lcd.println(notificationsEnabled ? "ATIVADAS" : "DESATIVADAS");
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(40, 150);
-    lcd.println("Ola! Tudo pronto para reuniao?");
-
-    lcd.setCursor(40, 210);
-    lcd.println("[Telegram] Grupo Devs:");
-    lcd.setCursor(40, 240);
-    lcd.println("Deploy realizado com sucesso.");
+    lcd.setCursor(40, 170);
+    lcd.println("Nenhuma notificacao recebida.");
+    lcd.setCursor(40, 215);
+    lcd.println("A integracao de notificacoes do");
+    lcd.setCursor(40, 235);
+    lcd.println("celular por BLE ainda nao existe.");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(40, 300);
+    lcd.println("Configure alertas em Ajustes.");
   }
 
   void drawUnitConverter() {
@@ -1611,22 +4589,227 @@ void drawStatusBar() {
     lcd.println("Moeda: 1 USD = 5.80 BRL");
   }
 
-  void drawVoiceNotes() {
-    lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_MAGENTA, TFT_BLACK);
-    lcd.setTextSize(2);
-    lcd.setCursor(100, 40);
-    lcd.println("Notas de Voz");
-
-    lcd.setTextSize(1);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(50, 130);
-    lcd.println("Nota 1: Comprar mercado (0:45)");
-    lcd.setCursor(50, 170);
-    lcd.println("Nota 2: Ideia projeto OS (1:12)");
-    lcd.setCursor(50, 210);
-    lcd.println("Armazenamento: LittleFS (12% usado)");
+size_t noteCharacterCount(const String& text) {
+  size_t count = 0;
+  for (size_t i = 0; i < text.length(); ++i) {
+    if ((static_cast<uint8_t>(text[i]) & 0xC0) != 0x80) ++count;
   }
+  return count;
+}
+
+String noteTextSlice(const String& text, size_t start, size_t count) {
+  size_t characterIndex = 0;
+  size_t byteStart = text.length();
+  for (size_t byteIndex = 0; byteIndex < text.length(); ++byteIndex) {
+    if ((static_cast<uint8_t>(text[byteIndex]) & 0xC0) == 0x80) continue;
+    if (characterIndex == start) byteStart = byteIndex;
+    if (characterIndex == start + count) {
+      return text.substring(byteStart, byteIndex);
+    }
+    ++characterIndex;
+  }
+  if (byteStart == text.length()) return "";
+  return text.substring(byteStart);
+}
+
+void loadNotes() {
+  for (int i = 0; i < NOTE_COUNT; ++i) {
+    char key[8];
+    snprintf(key, sizeof(key), "note%d", i);
+    userNotes[i] = preferences.getString(key, "");
+  }
+}
+
+void openNoteEditor(int noteIndex) {
+  selectedNoteIndex = noteIndex;
+  noteDraft = userNotes[noteIndex];
+  notesUppercase = false;
+  noteStatus = "";
+  setScreen(STATE_NOTE_EDITOR);
+}
+
+void saveNoteDraft() {
+  if (selectedNoteIndex < 0 || selectedNoteIndex >= NOTE_COUNT) return;
+  if (noteDraft.isEmpty()) {
+    noteStatus = "Nota vazia; use Excluir para remover";
+    needsRedraw = true;
+    return;
+  }
+  String previousNote = userNotes[selectedNoteIndex];
+  userNotes[selectedNoteIndex] = noteDraft;
+  char key[8];
+  snprintf(key, sizeof(key), "note%d", selectedNoteIndex);
+  size_t bytesWritten = preferences.putString(
+    key, userNotes[selectedNoteIndex]);
+  if (bytesWritten == 0) {
+    userNotes[selectedNoteIndex] = previousNote;
+    noteStatus = "Falha ao salvar nota";
+    needsRedraw = true;
+    return;
+  }
+  noteStatus = "Nota salva";
+  setScreen(STATE_VOICE_NOTES);
+}
+
+void deleteNote(int noteIndex) {
+  if (noteIndex < 0 || noteIndex >= NOTE_COUNT) return;
+  String previousNote = userNotes[noteIndex];
+  userNotes[noteIndex] = "";
+  char key[8];
+  snprintf(key, sizeof(key), "note%d", noteIndex);
+  if (!preferences.remove(key)) {
+    userNotes[noteIndex] = previousNote;
+    noteStatus = "Falha ao excluir nota";
+    needsRedraw = true;
+    return;
+  }
+  noteStatus = "Nota excluida";
+  needsRedraw = true;
+}
+
+void appendNoteText(const char* text) {
+  if (noteCharacterCount(noteDraft) >= NOTE_MAX_CHARACTERS) {
+    noteStatus = "Limite de 120 caracteres";
+    needsRedraw = true;
+    return;
+  }
+  noteDraft += text;
+  noteStatus = "";
+  needsRedraw = true;
+}
+
+void removeLastNoteCharacter() {
+  if (noteDraft.isEmpty()) return;
+  int byteIndex = static_cast<int>(noteDraft.length()) - 1;
+  while (byteIndex > 0 &&
+         (static_cast<uint8_t>(noteDraft[byteIndex]) & 0xC0) == 0x80) {
+    --byteIndex;
+  }
+  noteDraft.remove(byteIndex);
+  noteStatus = "";
+  needsRedraw = true;
+}
+
+void drawNoteKey(int x, int y, int width, int height, const char* label) {
+  lcd.fillRoundRect(x, y, width, height, 5, 0x1082);
+  lcd.drawRoundRect(x, y, width, height, 5, appearanceAccentColor());
+  lcd.setTextColor(TFT_WHITE, 0x1082);
+  lcd.setTextSize(1);
+  int labelWidth = static_cast<int>(strlen(label)) * 6;
+  lcd.setCursor(x + (width - labelWidth) / 2, y + (height - 8) / 2);
+  lcd.print(label);
+}
+
+void drawVoiceNotes() {
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(145, 25);
+  lcd.print("Notas");
+  drawNoteKey(314, 30, 78, 40, "+ NOVA");
+
+  for (int i = 0; i < NOTE_COUNT; ++i) {
+    int y = 80 + i * 43;
+    lcd.fillRoundRect(20, y, 370, 38, 8, 0x1082);
+    lcd.drawRoundRect(20, y, 370, 38, 8, 0x7BEF);
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_LIGHTGREY, 0x1082);
+    lcd.setCursor(30, y + 15);
+    if (i < 9) lcd.print("0");
+    lcd.print(i + 1);
+    if (userNotes[i].isEmpty()) {
+      lcd.setTextColor(0x7BEF, 0x1082);
+      lcd.setCursor(58, y + 15);
+      lcd.print("+ Toque para escrever");
+    } else {
+      String preview = noteTextSlice(userNotes[i], 0, 34);
+      lcd.setTextColor(TFT_WHITE, 0x1082);
+      lcd.setCursor(58, y + 15);
+      lcd.print(preview);
+      if (noteCharacterCount(userNotes[i]) > 34) {
+        lcd.print("...");
+      }
+      drawNoteKey(346, y + 3, 37, 32, "X");
+    }
+  }
+  lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  lcd.setCursor(28, 430);
+  lcd.print("Ate 8 notas salvas no relogio");
+  lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+  lcd.setCursor(28, 447);
+  lcd.print(noteStatus);
+  lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  lcd.setCursor(134, 474);
+  lcd.print("Toque abaixo para voltar");
+}
+
+void drawNotesEditor() {
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(112, 22);
+  lcd.print(userNotes[selectedNoteIndex].isEmpty() ? "Nova nota" : "Editar nota");
+
+  lcd.fillRoundRect(20, 52, 370, 88, 10, 0x1082);
+  lcd.drawRoundRect(20, 52, 370, 88, 10, appearanceAccentColor());
+  lcd.setTextColor(TFT_WHITE, 0x1082);
+  lcd.setTextSize(1);
+  for (size_t line = 0; line < 3; ++line) {
+    String visibleLine = noteTextSlice(noteDraft, line * 48, 48);
+    lcd.setCursor(30, 67 + line * 21);
+    lcd.print(visibleLine);
+  }
+  lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  lcd.setCursor(306, 145);
+  lcd.print(noteCharacterCount(noteDraft));
+  lcd.print("/");
+  lcd.print(NOTE_MAX_CHARACTERS);
+
+  static const char* const firstRow = "qwertyuiop";
+  static const char* const secondRow = "asdfghjkl";
+  static const char* const thirdRow = "zxcvbnm";
+  char keyLabel[2] = {0, 0};
+  for (int i = 0; i < 10; ++i) {
+    keyLabel[0] = notesUppercase ? firstRow[i] - ('a' - 'A') : firstRow[i];
+    drawNoteKey(12 + i * 39, 160, 36, 34, keyLabel);
+  }
+  for (int i = 0; i < 9; ++i) {
+    keyLabel[0] = notesUppercase ? secondRow[i] - ('a' - 'A') : secondRow[i];
+    drawNoteKey(24 + i * 40, 198, 36, 34, keyLabel);
+  }
+  for (int i = 0; i < 7; ++i) {
+    keyLabel[0] = notesUppercase ? thirdRow[i] - ('a' - 'A') : thirdRow[i];
+    drawNoteKey(45 + i * 40, 236, 36, 34, keyLabel);
+  }
+  drawNoteKey(370, 236, 30, 34, "<-");
+
+  drawNoteKey(20, 274, 150, 36, "ESPACO");
+  drawNoteKey(174, 274, 42, 36, ".");
+  drawNoteKey(220, 274, 42, 36, ",");
+  drawNoteKey(266, 274, 42, 36, "?");
+  drawNoteKey(312, 274, 78, 36, notesUppercase ? "abc" : "ABC");
+
+  static const char* const accents[] = {
+    "á", "é", "í", "ó", "ú", "ã", "õ", "ç"
+  };
+  for (int i = 0; i < 8; ++i) {
+    drawNoteKey(12 + i * 49, 314, 44, 34, accents[i]);
+  }
+
+  drawNoteKey(20, 355, 116, 48, "VOLTAR");
+  drawNoteKey(143, 355, 116, 48,
+              userNotes[selectedNoteIndex].isEmpty() ? "LIMPAR" : "EXCLUIR");
+  drawNoteKey(266, 355, 124, 48, "SALVAR");
+
+  lcd.setTextColor(noteStatus.isEmpty() ? TFT_LIGHTGREY : TFT_YELLOW,
+                   TFT_BLACK);
+  lcd.setCursor(28, 423);
+  lcd.print(noteStatus.isEmpty() ? "Acentos e espaco estao disponiveis." :
+                                  noteStatus);
+  lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  lcd.setCursor(134, 474);
+  lcd.print("Toque abaixo para voltar");
+}
 
   void drawSosFlashlight() {
     lcd.fillScreen(TFT_RED);
@@ -1638,7 +4821,7 @@ void drawStatusBar() {
 
   void drawBtScanner() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(90, 40);
     lcd.println("Scanner Bluetooth");
@@ -1713,7 +4896,7 @@ void drawStatusBar() {
 
   void drawEmfMeter() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(100, 40);
     lcd.println("Detector EMF");
@@ -1789,25 +4972,24 @@ void drawStatusBar() {
 
   void drawNotifications() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(70, 30);
     lcd.println("Central Notificacoes");
 
     lcd.setTextSize(1);
+    lcd.setTextColor(notificationsEnabled ? TFT_GREEN : TFT_ORANGE,
+                     TFT_BLACK);
+    lcd.setCursor(40, 120);
+    lcd.print("Notificacoes: ");
+    lcd.println(notificationsEnabled ? "ATIVADAS" : "DESATIVADAS");
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    lcd.setCursor(20, 90);
-    lcd.println("[WhatsApp] Joao: Ola, tudo bem?");
-    lcd.setCursor(20, 140);
-    lcd.println("[Telegram] Canal Tech: Novo post");
-    lcd.setCursor(20, 190);
-    lcd.println("[Chamada] (11) 98888-7777");
-    lcd.setCursor(20, 240);
-    lcd.println("[Alerta] Bateria fraca (15%)");
-
-    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
-    lcd.setCursor(40, 310);
-    lcd.println("Bluetooth Sincronizado");
+    lcd.setCursor(40, 170);
+    lcd.println("Nenhuma notificacao recebida.");
+    lcd.setCursor(40, 215);
+    lcd.println("A integracao do celular via BLE");
+    lcd.setCursor(40, 235);
+    lcd.println("ainda nao esta implementada.");
   }
 
   void drawVoiceAssistant() {
@@ -1842,7 +5024,7 @@ void drawStatusBar() {
     lcd.println("27 C");
 
     lcd.setTextSize(1);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setCursor(120, 170);
     lcd.println("Sensacao Termica: 29 C");
     lcd.setCursor(130, 200);
@@ -1938,7 +5120,7 @@ void drawStatusBar() {
   }
   void drawScreenTimeout() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(55, 70);
     lcd.println("Tempo de Tela");
@@ -1955,7 +5137,7 @@ void drawStatusBar() {
   // Tela informativa: o afinador ainda não possui rotina de leitura de áudio implementada.
   void drawInstrumentTuner() {
     lcd.fillScreen(TFT_BLACK);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(55, 70);
     lcd.println("Afinador Musical");
@@ -1984,18 +5166,210 @@ void drawStatusBar() {
 
         if (screenIsOff) {
           screenIsOff = false;
-          displayPanel->setBrightness(screenBrightness);
+          applyScreenBrightness();
           setScreen(previousScreen == STATE_AOD ? STATE_WATCH_FACE : previousScreen);
           return;
+        }
+
+        if (currentScreen == STATE_WELCOME) {
+          handleWelcomeTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_SNAKE) {
+          handleSnakeTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_GAME_2048) {
+          handle2048Touch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_TAMAGOTCHI) {
+          handleTamagotchiTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_VOICE_NOTES) {
+          handleNotesListTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_NOTE_EDITOR) {
+          handleNotesEditorTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_GPS_TRACKER) {
+          if (gesture == 0x02 || touchY > 470) {
+            setScreen(STATE_MENU);
+            return;
+          }
+          if (touchY >= 420 && touchY <= 460) {
+            bool satelliteDataFresh = gpsLastSatelliteUpdate != 0 &&
+              millis() - gpsLastSatelliteUpdate <= 10000UL;
+            size_t satelliteCount =
+              satelliteDataFresh ? gpsSatelliteCount : 0;
+            size_t pageCount = (satelliteCount + 11) / 12;
+            if (pageCount > 1 && touchX < 110 && gpsSatellitePage > 0) {
+              --gpsSatellitePage;
+              needsRedraw = true;
+            } else if (pageCount > 1 && touchX > 300 &&
+                       gpsSatellitePage + 1 < pageCount) {
+              ++gpsSatellitePage;
+              needsRedraw = true;
+            }
+            return;
+          }
+          if (touchY > 450) {
+            setScreen(STATE_MENU);
+          }
+          return;
+        }
+        if (currentScreen == STATE_AIR_MOUSE) {
+          if (gesture == 0x02 || touchY > 460) {
+            airMouseEnabled = false;
+            airMouseButtons = 0;
+            airMouseClickReleaseAt = 0;
+            sendAirMouseReport(0, 0, 0, 0);
+            setScreen(STATE_MENU);
+            return;
+          }
+          if (touchY >= 122 && touchY <= 190 &&
+              touchX >= 95 && touchX <= 315 &&
+              airMouseSensorReady && bleHidDevice) {
+            airMouseEnabled = !airMouseEnabled;
+            airMouseLastSampleMillis = 0;
+            airMouseRemainderX = 0.0f;
+            airMouseRemainderY = 0.0f;
+            if (!airMouseEnabled) {
+              airMouseButtons = 0;
+              airMouseClickReleaseAt = 0;
+              sendAirMouseReport(0, 0, 0, 0);
+            }
+            needsRedraw = true;
+            return;
+          }
+          if (touchY >= 235 && touchY <= 277) {
+            if (touchX < 140) {
+              airMouseSensitivity = max(1.0f, airMouseSensitivity - 0.5f);
+            } else if (touchX > 270) {
+              airMouseSensitivity = min(10.0f, airMouseSensitivity + 0.5f);
+            } else {
+              return;
+            }
+            needsRedraw = true;
+            return;
+          }
+          if (airMouseEnabled && airMouseClientConnected &&
+              touchY >= 333 && touchY <= 391) {
+            airMouseButtons = touchX < LCD_WIDTH / 2 ? 0x01 : 0x02;
+            sendAirMouseReport(airMouseButtons, 0, 0, 0);
+            airMouseClickReleaseAt = millis() + 80UL;
+            return;
+          }
+          return;
+        }
+
+        if (currentScreen == STATE_APP_STORE &&
+            touchY >= 100 && touchY <= 362) {
+          size_t row = appStorePage * 3 + (touchY - 100) / 92;
+          if (row < appPackageCount &&
+              (touchY - 100) % 92 < 78) {
+            if (touchX < 270) {
+              if (appPackages[row].installed) {
+                launchInstalledPackage(appPackages[row].id);
+              } else {
+                appStoreStatus = "Instale o app para abri-lo";
+                needsRedraw = true;
+              }
+            } else if (appPackages[row].installed) {
+              uninstallAppPackage(row);
+            } else {
+              installAppPackage(row);
+            }
+            return;
+          }
+        }
+        if (currentScreen == STATE_APP_STORE &&
+            touchY >= 390 && touchY <= 445) {
+          size_t pageCount = (appPackageCount + 2) / 3;
+          if (touchX < LCD_WIDTH / 2 && appStorePage > 0) {
+            --appStorePage;
+            needsRedraw = true;
+          } else if (touchX >= LCD_WIDTH / 2 &&
+                     appStorePage + 1 < pageCount) {
+            ++appStorePage;
+            needsRedraw = true;
+          }
+          return;
+        }
+
+        if (currentScreen == STATE_INSTALLED_APPS &&
+            touchY >= 100 && touchY <= 362) {
+          size_t visibleRow = (touchY - 100) / 92;
+          size_t targetRow = installedAppsPage * 3 + visibleRow;
+          size_t row = 0;
+          for (size_t i = 0; i < appPackageCount; ++i) {
+            if (!appPackages[i].installed) continue;
+            if (row == targetRow && (touchY - 100) % 92 < 78) {
+              launchInstalledPackage(appPackages[i].id);
+              return;
+            }
+            ++row;
+          }
+        }
+        if (currentScreen == STATE_INSTALLED_APPS &&
+            touchY >= 390 && touchY <= 445) {
+          size_t installedCount = 0;
+          for (size_t i = 0; i < appPackageCount; ++i) {
+            if (appPackages[i].installed) ++installedCount;
+          }
+          size_t pageCount = (installedCount + 2) / 3;
+          if (touchX < LCD_WIDTH / 2 && installedAppsPage > 0) {
+            --installedAppsPage;
+            needsRedraw = true;
+          } else if (touchX >= LCD_WIDTH / 2 &&
+                     installedAppsPage + 1 < pageCount) {
+            ++installedAppsPage;
+            needsRedraw = true;
+          }
+          return;
+        }
+
+        if (currentScreen == STATE_BLEEP_MIXER) {
+          if (touchX >= 25 && touchX <= 385 &&
+              ((touchY >= 110 && touchY <= 215) ||
+               (touchY >= 245 && touchY <= 350))) {
+            uint16_t noteFrequencies[4] = {262, 330, 392, 523};
+            int column = touchX < LCD_WIDTH / 2 ? 0 : 1;
+            int row = touchY < 240 ? 0 : 1;
+            playBleepTone(noteFrequencies[row * 2 + column]);
+            return;
+          } else if (touchY >= 395 && touchY <= 445) {
+            if (touchX < 140) {
+              soundLevel = max(0, soundLevel - 10);
+            } else if (touchX > 270) {
+              soundLevel = min(100, soundLevel + 10);
+            } else {
+              bleepMuted = !bleepMuted;
+            }
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+        }
+
+        if (currentScreen == STATE_I2C_SCANNER) {
+          if (touchY >= 395 && touchY <= 445) {
+            scanI2CDevices();
+            needsRedraw = true;
+            return;
+          }
         }
 
         if (currentScreen == STATE_CONTROL_CENTER) {
           if (touchX >= 50 && touchX <= 180 && touchY >= 90 && touchY <= 170) {
             screenBrightness = screenBrightness >= 230 ? 60 : min(255, screenBrightness + 30);
-            displayPanel->setBrightness(screenBrightness);
+            applyScreenBrightness();
           } else if (touchX >= 230 && touchX <= 360 && touchY >= 90 && touchY <= 170) {
             theaterMode = !theaterMode;
-            displayPanel->setBrightness(theaterMode ? 20 : screenBrightness);
+            applyScreenBrightness();
           } else if (touchX >= 50 && touchX <= 180 && touchY >= 190 && touchY <= 270) {
             bluetoothEnabled = !bluetoothEnabled;
           } else if (touchX >= 230 && touchX <= 360 && touchY >= 190 && touchY <= 270) {
@@ -2008,6 +5382,196 @@ void drawStatusBar() {
 
           saveSettings();
           needsRedraw = true;
+          return;
+        }
+
+        if (currentScreen == STATE_BRIGHTNESS_CTRL ||
+            currentScreen == STATE_POWER_SAVING) {
+          if (touchY >= 137 && touchY <= 191) {
+            if (touchX >= 35 && touchX <= 127) {
+              screenBrightness = constrain(screenBrightness - 15, 0, 255);
+            } else if (touchX >= 285 && touchX <= 377) {
+              screenBrightness = constrain(screenBrightness + 15, 0, 255);
+            } else if (touchX >= 160 && touchX <= 252) {
+              screenBrightness = 180;
+            } else {
+              return;
+            }
+            applyScreenBrightness();
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchY >= 207 && touchY <= 265) {
+            if (touchX >= 30 && touchX <= 200) {
+              powerSavingMode = !powerSavingMode;
+              applyScreenBrightness();
+            } else if (touchX >= 210 && touchX <= 380) {
+              aodEnabled = !aodEnabled;
+            } else {
+              return;
+            }
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchY >= 282 && touchY <= 330) {
+            if (touchX >= 30 && touchX <= 95) {
+              screenTimeoutSeconds = max(5, screenTimeoutSeconds - 5);
+            } else if (touchX >= 315 && touchX <= 380) {
+              screenTimeoutSeconds = min(60, screenTimeoutSeconds + 5);
+            } else {
+              return;
+            }
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchY > 450 || gesture == 0x02) {
+            setScreen(STATE_SETTINGS);
+            return;
+          }
+        }
+
+        if (currentScreen == STATE_DATE_TIME_SETTINGS) {
+          if (touchY >= 78 && touchY <= 365) {
+            int field = (touchY - 78) / 49;
+            if (field >= 0 && field < 6) {
+              if (touchX >= 230 && touchX <= 282) {
+                adjustDateTimeField(field, -1);
+                needsRedraw = true;
+              } else if (touchX >= 305 && touchX <= 357) {
+                adjustDateTimeField(field, 1);
+                needsRedraw = true;
+              }
+            }
+            return;
+          }
+          if (touchY >= 383 && touchY <= 430) {
+            if (touchX >= 25 && touchX <= 200) {
+              saveDateTimeDraft();
+            } else if (touchX >= 210 && touchX <= 385) {
+              requestNtpSync();
+            }
+            return;
+          }
+          if (touchY > 450 || gesture == 0x02) {
+            setScreen(STATE_SETTINGS);
+            return;
+          }
+        }
+
+        if (currentScreen == STATE_SOUND_CTRL) {
+          if (touchY >= 235 && touchY <= 300) {
+            if (touchX >= 35 && touchX <= 127) {
+              soundLevel = max(0, soundLevel - 5);
+            } else if (touchX >= 285 && touchX <= 377) {
+              soundLevel = min(100, soundLevel + 5);
+            } else if (touchX >= 160 && touchX <= 252) {
+              bleepMuted = !bleepMuted;
+            } else {
+              return;
+            }
+            saveSettings();
+            if (bleepAudioReady) {
+              uint8_t codecVolume = soundLevel == 0
+                ? 0
+                : static_cast<uint8_t>((soundLevel * 256 / 100) - 1);
+              if (!writeBleepCodecRegister(0x32, codecVolume)) {
+                bleepStatus = "Falha ao ajustar volume";
+                Serial.println("Som: falha ao ajustar o volume do ES8311.");
+              }
+            }
+            needsRedraw = true;
+            return;
+          }
+          if (touchY >= 335 && touchY <= 400) {
+            playBleepTone(523);
+            return;
+          }
+          if (touchY > 450 || gesture == 0x02) {
+            setScreen(STATE_SETTINGS);
+            return;
+          }
+        }
+
+        if (currentScreen == STATE_NOTIFICATION_SETTINGS) {
+          if (touchX >= 30 && touchX <= 380 &&
+              touchY >= 105 && touchY <= 183) {
+            notificationsEnabled = !notificationsEnabled;
+            notificationSettingsStatus = "Preferencias salvas";
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchX >= 30 && touchX <= 380 &&
+              touchY >= 200 && touchY <= 278) {
+            notificationSoundsEnabled = !notificationSoundsEnabled;
+            notificationSettingsStatus = "Preferencias salvas";
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchX >= 85 && touchX <= 327 &&
+              touchY >= 315 && touchY <= 375) {
+            if (!notificationsEnabled) {
+              notificationSettingsStatus = "Ative notificacoes primeiro";
+            } else if (!notificationSoundsEnabled) {
+              notificationSettingsStatus = "Som de alerta desativado";
+            } else if (bleepMuted || soundLevel == 0) {
+              notificationSettingsStatus = "Som geral esta silenciado";
+            } else {
+              notificationSettingsStatus = "Reproduzindo teste de alerta";
+              playBleepTone(880);
+            }
+            needsRedraw = true;
+            return;
+          }
+          if (touchY > 450 || gesture == 0x02) {
+            setScreen(STATE_SETTINGS);
+            return;
+          }
+        }
+
+        if (currentScreen == STATE_SETTINGS &&
+            touchX >= 40 && touchX <= 370 &&
+            touchY >= 70 && touchY <= 96) {
+          if (touchX < LCD_WIDTH / 2) {
+            screenBrightness = constrain(screenBrightness - 15, 0, 255);
+          } else {
+            screenBrightness = constrain(screenBrightness + 15, 0, 255);
+          }
+          applyScreenBrightness();
+          saveSettings();
+          needsRedraw = true;
+          return;
+        }
+
+        if (currentScreen == STATE_SETTINGS &&
+            touchY >= 397 && touchY <= 445) {
+          if (touchX >= 4 && touchX <= 82) {
+            setScreen(STATE_BRIGHTNESS_CTRL);
+          } else if (touchX >= 85 && touchX <= 163) {
+            setScreen(STATE_SOUND_CTRL);
+          } else if (touchX >= 166 && touchX <= 244) {
+            initializeDateTimeDraft();
+            setScreen(STATE_DATE_TIME_SETTINGS);
+          } else if (touchX >= 247 && touchX <= 325) {
+            setScreen(STATE_NOTIFICATION_SETTINGS);
+          } else if (touchX >= 328 && touchX <= 406) {
+            setScreen(STATE_APPEARANCE_SETTINGS);
+          }
+          return;
+        }
+
+        if (currentScreen == STATE_SETTINGS &&
+            touchX >= 40 && touchX <= 370 &&
+            touchY >= 185 && touchY <= 214) {
+          editingUserName = true;
+          nameEditReturnScreen = STATE_SETTINGS;
+          nameInput = userName;
+          nameStatus = "";
+          setScreen(STATE_WELCOME);
           return;
         }
 
@@ -2031,6 +5595,48 @@ void drawStatusBar() {
           return;
         }
 
+        if (currentScreen == STATE_APPEARANCE_SETTINGS) {
+          if (touchY >= 96 && touchY <= 142) {
+            for (int i = 0; i < APPEARANCE_COLOR_COUNT; ++i) {
+              int centerX = 50 + i * 62;
+              if (abs(static_cast<int>(touchX) - centerX) <= 23) {
+                appearanceColorIndex = i;
+                saveSettings();
+                needsRedraw = true;
+                return;
+              }
+            }
+          }
+          if (touchY >= 201 && touchY <= 259) {
+            if (touchX >= 32 && touchX <= 104) {
+              watchFaceStyle =
+                (watchFaceStyle - 1 + WATCH_FACE_STYLE_COUNT) %
+                WATCH_FACE_STYLE_COUNT;
+            } else if (touchX >= 306 && touchX <= 378) {
+              watchFaceStyle =
+                (watchFaceStyle + 1) % WATCH_FACE_STYLE_COUNT;
+            } else {
+              return;
+            }
+            saveSettings();
+            needsRedraw = true;
+            return;
+          }
+          if (touchY >= 336 && touchY <= 394) {
+            if (touchX >= 32 && touchX <= 104) {
+              selectFont(-1);
+            } else if (touchX >= 306 && touchX <= 378) {
+              selectFont(1);
+            }
+            return;
+          }
+          if (touchY > 450 || gesture == 0x02) {
+            setScreen(STATE_SETTINGS);
+            return;
+          }
+          return;
+        }
+
         // Se houver gesto de deslizar para baixo (Swipe Down - Gesto 0x01 ou 0x10 dependendo do firmware do chip) ou toque superior, abre Central de Controle
         if (gesture == 0x01 || touchY < 50) {
           setScreen(STATE_CONTROL_CENTER);
@@ -2040,7 +5646,7 @@ void drawStatusBar() {
         // Grade principal 3x3, com duas paginas de aplicativos
         if (currentScreen == STATE_MENU) {
           if (gesture == 0x02) {
-            menuPage = menuPage < 1 ? menuPage + 1 : 0;
+            menuPage = menuPage < 5 ? menuPage + 1 : 0;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
@@ -2048,18 +5654,31 @@ void drawStatusBar() {
             return;
           }
 
-          if (touchY >= 451 && touchX < 205) {
+          if (touchY >= 451 && touchY <= 490 && touchX < 100) {
             menuPage = menuPage > 0 ? menuPage - 1 : 0;
             menuPageAnimationDirection = 1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
             return;
           }
-          if (touchY >= 451 && touchX >= 205) {
-            menuPage = menuPage < 1 ? menuPage + 1 : 1;
+          if (touchY >= 451 && touchY <= 490 && touchX > 300) {
+            menuPage = menuPage < 5 ? menuPage + 1 : 5;
             menuPageAnimationDirection = -1;
             menuPageAnimationUntil = millis() + 240;
             needsRedraw = true;
+            return;
+          }
+          if (touchY >= 451 && touchY <= 490 &&
+              touchX >= 130 && touchX <= 302) {
+            int targetPage = (touchX - 130) / 29;
+            if (targetPage >= 0 && targetPage < 6 &&
+                targetPage != menuPage) {
+              menuPageAnimationDirection =
+                targetPage > menuPage ? -1 : 1;
+              menuPage = targetPage;
+              menuPageAnimationUntil = millis() + 240;
+              needsRedraw = true;
+            }
             return;
           }
 
@@ -2074,7 +5693,8 @@ void drawStatusBar() {
           else if (touchY >= 324 && touchY <= 420) row = 2;
 
           if (col >= 0 && row >= 0) {
-            int tile = row * 3 + col;
+            if (menuPage >= 4 && row != 1) return;
+            int tile = menuPage >= 4 ? col : row * 3 + col;
             menuSelectedTile = tile;
             menuSelectionUntil = millis() + 180;
 
@@ -2088,7 +5708,7 @@ void drawStatusBar() {
               else if (tile == 6) setScreen(STATE_TIMER);
               else if (tile == 7) setScreen(STATE_SETTINGS);
               else if (tile == 8) setScreen(STATE_ABOUT);
-            } else {
+            } else if (menuPage == 1) {
               if (tile == 0) setScreen(STATE_STOPWATCH);
               else if (tile == 1) setScreen(STATE_POMODORO);
               else if (tile == 2) setScreen(STATE_CALCULATOR);
@@ -2098,6 +5718,46 @@ void drawStatusBar() {
               else if (tile == 6) setScreen(STATE_CONNECTIVITY);
               else if (tile == 7) setScreen(STATE_WIFI_ANALYZER);
               else if (tile == 8) setScreen(STATE_TODO_LIST);
+            } else if (menuPage == 2) {
+              if (tile == 0) launchInstalledPackage("bleep-mixer");
+              else if (tile == 1) launchInstalledPackage("gps-viewer");
+              else if (tile == 2) {
+                launchInstalledPackage("i2c-scanner");
+              } else if (tile == 3) setScreen(STATE_INSTRUMENT_TUNER);
+              else if (tile == 4) setScreen(STATE_BT_SCANNER);
+              else if (tile == 5) setScreen(STATE_RPM_TACHOMETER);
+              else if (tile == 6) setScreen(STATE_ENV_MONITOR);
+              else if (tile == 7) setScreen(STATE_WIFI_SNIFFER);
+              else if (tile == 8) setScreen(STATE_ASTRO_COMPASS);
+            } else if (menuPage == 3) {
+              if (tile == 0) {
+                loadAppCatalog();
+                setScreen(STATE_APP_STORE);
+              } else if (tile == 1) {
+                loadAppCatalog();
+                setScreen(STATE_INSTALLED_APPS);
+              } else if (tile == 2) setScreen(STATE_GPS_TRACKER);
+              else if (tile == 3) setScreen(STATE_VOICE_NOTES);
+              else if (tile == 4) setScreen(STATE_UNIT_CONVERTER);
+              else if (tile == 5) setScreen(STATE_SOS_FLASHLIGHT);
+              else if (tile == 6) setScreen(STATE_BLE_MEDIA_CTRL);
+              else if (tile == 7) setScreen(STATE_EMF_METER);
+              else if (tile == 8) setScreen(STATE_GPS_VIEWER);
+            } else if (menuPage == 4) {
+              if (tile == 0) {
+                resetSnakeGame();
+                setScreen(STATE_SNAKE);
+              } else if (tile == 1) {
+                reset2048Game();
+                setScreen(STATE_GAME_2048);
+              } else if (tile == 2) {
+                setScreen(STATE_TAMAGOTCHI);
+              }
+            } else if (menuPage == 5 && tile == 1) {
+              airMouseEnabled = false;
+              airMouseRemainderX = 0.0f;
+              airMouseRemainderY = 0.0f;
+              setScreen(STATE_AIR_MOUSE);
             }
           }
           needsRedraw = true;
@@ -2105,7 +5765,12 @@ void drawStatusBar() {
         } else {
           // Em qualquer submenu, toque na parte inferior da tela (< 450) ou swipe para a direita volta ao menu
           if (touchY > 450 || gesture == 0x02) {
-            setScreen(STATE_MENU);
+            if (currentScreen == STATE_ABOUT &&
+                previousScreen == STATE_SETTINGS) {
+              setScreen(STATE_SETTINGS);
+            } else {
+              setScreen(STATE_MENU);
+            }
           }
         }
       }
@@ -2171,7 +5836,7 @@ void drawStatusBar() {
     lcd.println("100% 🔋");
 
     // Título do Menu
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(110, 45);
     lcd.println("Menu Principal");
@@ -2188,7 +5853,7 @@ void drawStatusBar() {
     lcd.fillCircle(325, 240, 32, TFT_ORANGE);   // Ferramentas / Alarme
 
     // Linha 3 (Y = 350)
-    lcd.fillCircle(85, 350, 32, TFT_CYAN);  // Cronômetro / Timer
+    lcd.fillCircle(85, 350, 32, appearanceAccentColor());  // Cronômetro / Timer
     lcd.fillCircle(205, 350, 32, 0x7BEF);   // Configurações
     lcd.fillCircle(325, 350, 32, 0xF81F);   // Sobre / Sistema
 
@@ -2251,7 +5916,7 @@ void drawStatusBar() {
 
     for (int x = 40; x < 370; x += 15) {
       int h = 40 + 30 * sin((x + t) * 0.1);
-      lcd.fillRect(x, 250 - h, 10, h * 2, TFT_CYAN);
+      lcd.fillRect(x, 250 - h, 10, h * 2, appearanceAccentColor());
     }
 
     lcd.setTextSize(1);

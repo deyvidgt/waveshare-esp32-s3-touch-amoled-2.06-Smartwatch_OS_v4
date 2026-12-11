@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "gps-viewer",
+  "name": "GPS Viewer",
+  "version": "1.0.0",
+  "description": "Posicao NMEA de receptor GPS externo",
+  "kind": "builtin",
+  "target": "gps"
+}

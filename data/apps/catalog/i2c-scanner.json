@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "i2c-scanner",
+  "name": "Scanner I2C",
+  "version": "1.0.0",
+  "description": "Busca dispositivos no barramento I2C",
+  "kind": "builtin",
+  "target": "i2c"
+}

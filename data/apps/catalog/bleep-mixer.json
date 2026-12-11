@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "bleep-mixer",
+  "name": "Bleep Mixer",
+  "version": "1.0.0",
+  "description": "Quatro tons pelo codec de audio",
+  "kind": "builtin",
+  "target": "bleep"
+}

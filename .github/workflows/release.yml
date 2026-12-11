@@ -28,7 +28,7 @@ jobs:
 
       - name: Install firmware libraries
         run: |
-          arduino-cli lib install "GFX Library for Arduino" "OpenFontRender" "ArduinoJson"
+          arduino-cli lib install "GFX Library for Arduino" "OpenFontRender" "ArduinoJson" "SensorLib@0.3.1"
 
       - name: Compile firmware
         run: |
