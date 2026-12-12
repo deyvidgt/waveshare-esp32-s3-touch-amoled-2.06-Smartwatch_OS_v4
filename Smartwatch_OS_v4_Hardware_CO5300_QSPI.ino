@@ -715,13 +715,15 @@ int effectiveScreenBrightness() {
   return brightness;
 }
 
-if (!screenIsOff && currentScreen == STATE_WEATHER &&
-    WiFi.status() == WL_CONNECTED &&
-    (lastWeatherAttemptAt == 0 ||
-     millis() - lastWeatherAttemptAt >= 1800000UL)) {
-  lastWeatherAttemptAt = millis();
-  refreshWeather();
-  needsRedraw = true;
+void updateWeatherIfDue() {
+  if (!screenIsOff && currentScreen == STATE_WEATHER &&
+      WiFi.status() == WL_CONNECTED &&
+      (lastWeatherAttemptAt == 0 ||
+       millis() - lastWeatherAttemptAt >= 1800000UL)) {
+    lastWeatherAttemptAt = millis();
+    refreshWeather();
+    needsRedraw = true;
+  }
 }
 
 void applyScreenBrightness() {
@@ -1636,6 +1638,7 @@ void loop() {
   updateAirMouse(now);
   updateFitnessSensors(now);
   updateMax30102(now);
+  updateWeatherIfDue();
 
   // Timeout de tela sem bloquear o loop
   if (!screenIsOff && (now - lastActivityTime > (unsigned long)(screenTimeoutSeconds * 1000UL))) {
@@ -2504,7 +2507,7 @@ void drawStatusBar() {
       "GPIO", "Tarefas", "Servicos", "Placa",
       "Sono", "Treino", "Assistente"
     };
-    static const uint16_t colors[49] = {
+    static const uint16_t colors[52] = {
       0x015F, 0x211F, 0x04E0,
       0xF8A4, 0x7F1F, 0xFD20,
       0x051F, 0x7BEF, 0xA155,
