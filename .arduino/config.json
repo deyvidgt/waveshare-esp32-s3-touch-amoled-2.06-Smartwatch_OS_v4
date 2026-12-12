@@ -1,0 +1,12 @@
+{
+  "port": "COM5",
+  "project": {
+    "initialized": true,
+    "version": 1,
+    "initializedAt": "2026-12-12T15:06:05.648Z"
+  },
+  "serial": {
+    "autoScroll": true,
+    "baudRate": 115200
+  }
+}

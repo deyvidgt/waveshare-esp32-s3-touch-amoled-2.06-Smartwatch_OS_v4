@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="en-US" data-theme="forgejo-auto">
+<head>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	
+	<title>espressif/arduino-esp32 - Forgejo: Beyond coding. We Forge.</title>
+	<link rel="manifest" href="/manifest.json">
+	<meta name="author" content="espressif">
+	<meta name="description" content="arduino-esp32">
+	<meta name="keywords" content="git,forge,forgejo">
+	<meta name="referrer" content="same-origin">
+
+
+	<link rel="alternate" type="application/atom+xml" title="" href="/espressif/arduino-esp32.atom">
+	<link rel="alternate" type="application/rss+xml" title="" href="/espressif/arduino-esp32.rss">
+
+	<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+	<link rel="alternate icon" href="/assets/img/favicon.png" type="image/png">
+	
+<script>
+	
+	window.addEventListener('error', function(e) {window._globalHandlerErrors=window._globalHandlerErrors||[]; window._globalHandlerErrors.push(e);});
+	window.addEventListener('unhandledrejection', function(e) {window._globalHandlerErrors=window._globalHandlerErrors||[]; window._globalHandlerErrors.push(e);});
+	window.config = {
+		appUrl: 'https:\/\/ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn\/',
+		appSubUrl: '',
+		assetVersionEncoded: encodeURIComponent('15.0.11~gitea-1.22.0'), 
+		assetUrlPrefix: '\/assets',
+		runModeIsProd:  true ,
+		customEmojis: new Set(["git","gitea","codeberg","gitlab","github","gogs","forgejo"]),
+		pageData: {"DATETIMESTRINGS":{"FUTURE":"in future","NOW":"now","relativetime.1day":"yesterday","relativetime.1month":"last month","relativetime.1week":"last week","relativetime.1year":"last year"},"PLURALSTRINGS_FALLBACK":{},"PLURALSTRINGS_LANG":{"relativetime.days":["%d day ago","%d days ago"],"relativetime.hours":["%d hour ago","%d hours ago"],"relativetime.mins":["%d minute ago","%d minutes ago"],"relativetime.months":["%d month ago","%d months ago"],"relativetime.weeks":["%d week ago","%d weeks ago"],"relativetime.years":["%d year ago","%d years ago"]},"PLURAL_RULE_FALLBACK":0,"PLURAL_RULE_LANG":0},
+		notificationSettings: {"EventSourceUpdateTime":10000,"MaxTimeout":60000,"MinTimeout":10000,"TimeoutStep":10000}, 
+		enableTimeTracking:  true ,
+		
+		mermaidMaxSourceCharacters:  50000 ,
+		
+		i18n: {
+			copy_success: "Copied!",
+			copy_error: "Copy failed",
+			error_occurred: "An error occurred",
+			network_error: "Network error",
+			remove_label_str: "Remove item \"%s\"",
+			modal_confirm: "Confirm",
+			modal_cancel: "Cancel",
+			more_items: "More items",
+			incorrect_root_url: "This Forgejo instance is configured to be served on \"https://ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn/\". You are currently viewing Forgejo through a different URL, which may cause parts of the application to break. The canonical URL is controlled by Forgejo admins via the ROOT_URL setting in the app.ini.",
+		},
+	};
+	
+	window.config.pageData = window.config.pageData || {};
+</script>
+<script src="/assets/js/webcomponents.js?v=15.0.11~gitea-1.22.0"></script>
+
+	
+
+	
+	<meta property="og:title" content="arduino-esp32">
+
+
+	<meta property="og:url" content="https://ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn/espressif/arduino-esp32">
+
+
+	<meta property="og:type" content="object">
+
+
+	<meta property="og:image" content="https://ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn/espressif/arduino-esp32/-/summary-card">
+	
+		<meta property="og:image:width" content="1200">
+	
+	
+		<meta property="og:image:height" content="600">
+	
+	
+		<meta property="og:image:alt" content="Summary card of repository espressif/arduino-esp32">
+	
+
+<meta property="og:site_name" content="Forgejo: Beyond coding. We Forge.">
+
+	<link rel="stylesheet" href="/assets/css/index.css?v=15.0.11~gitea-1.22.0">
+<link rel="stylesheet" href="/assets/css/theme-forgejo-auto.css?v=15.0.11~gitea-1.22.0">
+
+	
+</head>
+<body class="no-js" hx-swap="outerHTML" hx-ext="morph" hx-push-url="false">
+	
+
+	<div class="full height">
+		<noscript>
+			<div class="tw-ml-2 tw-mr-2 tw-text-center tw-text-text-light-2">This website requires JavaScript.</div>
+		</noscript>
+
+		
+
+		
+			
+
+
+<nav id="navbar" aria-label="Navigation bar">
+	<div class="navbar-left ui secondary menu">
+		
+		<a class="item" id="navbar-logo" href="/" aria-label="Home">
+			<img width="30" height="30" src="/assets/img/logo.svg" alt="Logo" aria-hidden="true">
+		</a>
+
+		
+		<div class="ui secondary menu item navbar-mobile-right only-mobile">
+			
+			<button class="item tw-w-auto ui icon mini button tw-p-2 tw-m-0" id="navbar-expand-toggle" aria-label="Toggle menu"><svg viewBox="0 0 16 16" class="svg octicon-three-bars" aria-hidden="true" width="16" height="16"><path d="M1 2.75A.75.75 0 0 1 1.75 2h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 2.75m0 5A.75.75 0 0 1 1.75 7h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 7.75M1.75 12h12.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1 0-1.5"/></svg></button>
+		</div>
+
+		
+		
+			<a class="item" href="/explore/repos">Explore</a>
+		
+
+		
+
+		
+			<a class="item" target="_blank" rel="noopener noreferrer" href="https://forgejo.org/docs/latest/">Help</a>
+		
+	</div>
+
+	
+	<div class="navbar-right ui secondary menu">
+		
+			
+			<a class="item" rel="nofollow" href="/user/login?redirect_to=%2fespressif%2farduino-esp32.git">
+				<svg viewBox="0 0 16 16" class="tw-mr-1 svg octicon-sign-in" aria-hidden="true" width="16" height="16"><path d="M2 2.75C2 1.784 2.784 1 3.75 1h2.5a.75.75 0 0 1 0 1.5h-2.5a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 2 13.25Zm6.56 4.5h5.69a.75.75 0 0 1 0 1.5H8.56l1.97 1.97a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L6.22 8.53a.75.75 0 0 1 0-1.06l3.25-3.25a.749.749 0 0 1 1.275.326.75.75 0 0 1-.215.734Z"/></svg>
+				<span>Sign in</span>
+			</a>
+		
+	</div>
+</nav>
+
+		
+
+
+
+<div role="main" aria-label="espressif/arduino-esp32" class="page-content repository file list ">
+	<div class="secondary-nav">
+
+	<div class="ui container">
+		<div class="repo-header">
+			<div class="flex-item tw-items-center">
+				<div class="flex-item-leading">
+					
+
+	<svg viewBox="0 0 16 16" class="svg octicon-repo" aria-hidden="true" width="24" height="24"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.5 2.5 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.5 2.5 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>
+
+
+				</div>
+				<div class="flex-item-main">
+					<div class="flex-item-title tw-font-normal">
+						<a class="muted" href="/espressif">espressif</a>/<a class="muted tw-font-semibold" href="/espressif/arduino-esp32">arduino-esp32</a>
+					</div>
+				</div>
+				<div class="flex-item-trailing">
+					
+					
+						
+					
+					
+					
+				</div>
+			</div>
+			
+				<div class="repo-buttons button-row">
+					
+					
+					
+					<a class="ui compact small basic button" href="/espressif/arduino-esp32.rss" data-tooltip-content="RSS feed">
+						<svg viewBox="0 0 16 16" class="svg octicon-rss" aria-hidden="true" width="16" height="16"><path d="M2.002 2.725a.75.75 0 0 1 .797-.699C8.79 2.42 13.58 7.21 13.974 13.201a.75.75 0 0 1-1.497.098 10.5 10.5 0 0 0-9.776-9.776.747.747 0 0 1-.7-.798ZM2.84 7.05h-.002a7 7 0 0 1 6.113 6.111.75.75 0 0 1-1.49.178 5.5 5.5 0 0 0-4.8-4.8.75.75 0 0 1 .179-1.489M2 13a1 1 0 1 1 2 0 1 1 0 0 1-2 0"/></svg>
+					</a>
+					
+					<form hx-boost="true" hx-target="this" method="post" action="/espressif/arduino-esp32/action/watch" hx-on::after-settle="this.querySelector('button').focus()">
+	<div class="ui labeled button" data-tooltip-content="Sign in to watch this repository.">
+		<button type="submit" class="ui compact small basic button" disabled aria-label="Watch">
+			
+				<svg viewBox="0 0 16 16" class="svg octicon-eye" aria-hidden="true" width="16" height="16"><path d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14s-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2M1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5s2.825-.742 3.955-1.715c1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5s-2.825.742-3.955 1.715c-1.124.967-1.954 2.096-2.366 2.717M8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10"/></svg><span class="text not-mobile">Watch</span>
+			
+		</button>
+		<a hx-boost="false" class="ui basic label" href="/espressif/arduino-esp32/watchers"
+			aria-label="1 watcher"
+			>
+			1
+		</a>
+	</div>
+</form>
+
+					
+					<form hx-boost="true" hx-target="this" method="post" action="/espressif/arduino-esp32/action/star" hx-on::after-settle="this.querySelector('button').focus()">
+	<div class="ui labeled button" data-tooltip-content="Sign in to star this repository.">
+		<button type="submit" class="ui compact small basic button" disabled aria-label="Star">
+			
+				<svg viewBox="0 0 16 16" class="svg octicon-star" aria-hidden="true" width="16" height="16"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25m0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41z"/></svg><span class="text not-mobile">Star</span>
+			
+		</button>
+		<a hx-boost="false" class="ui basic label" href="/espressif/arduino-esp32/stars"
+			aria-label="0 stars"
+			>
+			0
+		</a>
+	</div>
+</form>
+
+					
+					
+					
+
+	<div class="ui labeled button
+		
+			disabled
+		"
+		
+			data-tooltip-content="Sign in to fork this repository."
+		
+	>
+		<a class="ui compact small basic button"
+			
+				
+			
+		>
+			<svg viewBox="0 0 16 16" class="svg octicon-repo-forked" aria-hidden="true" width="16" height="16"><path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0M5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0m6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5m-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0"/></svg><span class="text not-mobile">Fork</span>
+		</a>
+		<div class="ui small modal" id="fork-repo-modal">
+			<div class="header">
+				You've already forked arduino-esp32
+			</div>
+			<div class="content tw-text-left">
+				<div class="ui list">
+					
+				</div>
+				
+			</div>
+		</div>
+		<a class="ui basic label" href="/espressif/arduino-esp32/forks"
+			aria-label="0 forks"
+			>
+			0
+		</a>
+	</div>
+
+
+
+					
+					
+				</div>
+			
+		</div>
+		
+		
+		
+	</div>
+
+	<overflow-menu class="ui container secondary pointing tabular top attached borderless menu tw-pt-0 tw-my-0">
+		
+			<div class="overflow-menu-items">
+				
+					<a class="active item" href="/espressif/arduino-esp32">
+						<svg viewBox="0 0 16 16" class="svg octicon-code" aria-hidden="true" width="16" height="16"><path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.275-.326.75.75 0 0 1 .215-.734L13.94 8l-3.72-3.72a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215m-6.56 0a.75.75 0 0 1 1.042.018.75.75 0 0 1 .018 1.042L2.06 8l3.72 3.72a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg> Code
+					</a>
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/issues">
+						<svg viewBox="0 0 16 16" class="svg octicon-issue-opened" aria-hidden="true" width="16" height="16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0M1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0"/></svg> Issues
+						
+					</a>
+				
+
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/pulls">
+						<svg viewBox="0 0 16 16" class="svg octicon-git-pull-request" aria-hidden="true" width="16" height="16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25m5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354M3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5m0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5m8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0"/></svg> Pull requests
+						
+					</a>
+				
+
+				
+					<a href="/espressif/arduino-esp32/projects" class="item">
+						<svg viewBox="0 0 16 16" class="svg octicon-project" aria-hidden="true" width="16" height="16"><path d="M1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25V1.75C0 .784.784 0 1.75 0M1.5 1.75v12.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25M11.75 3a.75.75 0 0 1 .75.75v7.5a.75.75 0 0 1-1.5 0v-7.5a.75.75 0 0 1 .75-.75m-8.25.75a.75.75 0 0 1 1.5 0v5.5a.75.75 0 0 1-1.5 0ZM8 3a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 3"/></svg> Projects
+						
+					</a>
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/releases">
+						<svg viewBox="0 0 16 16" class="svg octicon-tag" aria-hidden="true" width="16" height="16"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.75 1.75 0 0 1 1 7.775m1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> Releases
+						
+							<span class="ui small label">30</span>
+						
+					</a>
+				
+
+				
+					<a href="/espressif/arduino-esp32/packages" class="item">
+						<svg viewBox="0 0 16 16" class="svg octicon-package" aria-hidden="true" width="16" height="16"><path d="m8.878.392 5.25 3.045c.54.314.872.89.872 1.514v6.098a1.75 1.75 0 0 1-.872 1.514l-5.25 3.045a1.75 1.75 0 0 1-1.756 0l-5.25-3.045A1.75 1.75 0 0 1 1 11.049V4.951c0-.624.332-1.201.872-1.514L7.122.392a1.75 1.75 0 0 1 1.756 0M7.875 1.69l-4.63 2.685L8 7.133l4.755-2.758-4.63-2.685a.25.25 0 0 0-.25 0M2.5 5.677v5.372c0 .09.047.171.125.216l4.625 2.683V8.432Zm6.25 8.271 4.625-2.683a.25.25 0 0 0 .125-.216V5.677L8.75 8.432Z"/></svg> Packages
+						
+					</a>
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/wiki">
+						<svg viewBox="0 0 16 16" class="svg octicon-book" aria-hidden="true" width="16" height="16"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.74 3.74 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574M8.755 4.75l-.004 7.322a3.75 3.75 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25"/></svg> Wiki
+					</a>
+				
+
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/activity">
+						<svg viewBox="0 0 16 16" class="svg octicon-pulse" aria-hidden="true" width="16" height="16"><path d="M6 2c.306 0 .582.187.696.471L10 10.731l1.304-3.26A.75.75 0 0 1 12 7h3.25a.75.75 0 0 1 0 1.5h-2.742l-1.812 4.528a.751.751 0 0 1-1.392 0L6 4.77 4.696 8.03A.75.75 0 0 1 4 8.5H.75a.75.75 0 0 1 0-1.5h2.742l1.812-4.529A.75.75 0 0 1 6 2"/></svg> Activity
+					</a>
+				
+
+				
+					<a class="item" href="/espressif/arduino-esp32/actions">
+						<svg viewBox="0 0 16 16" class="svg octicon-play" aria-hidden="true" width="16" height="16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0M1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0m4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215"/></svg> Actions
+						
+							<span class="ui small label">7</span>
+						
+					</a>
+				
+
+				
+
+				
+
+				
+			</div>
+		
+	</overflow-menu>
+	<div class="ui tabs divider"></div>
+</div>
+
+	<div class="ui container ">
+		
+
+
+
+
+	<div id="flash-message" hx-swap-oob="true"></div>
+
+
+		
+		<div class="repo-description">
+			<div id="repo-desc" class="tw-break-anywhere tw-text-16">
+				
+				<span class="no-description text-italic">No description</span>
+				
+			</div>
+		</div>
+		<div class="repo-topics tw-my-2" id="repo-topics">
+			
+			
+		</div>
+		
+		
+
+		
+
+		
+		
+<div class="ui segments repository-summary tw-mt-1 tw-mb-0">
+	<div class="ui segment repository-menu">
+		
+			<a class="item muted " href="/espressif/arduino-esp32/commits/branch/master">
+				<svg viewBox="0 0 16 16" class="svg octicon-history" aria-hidden="true" width="16" height="16"><path d="m.427 1.927 1.215 1.215a8.002 8.002 0 1 1-1.6 5.685.75.75 0 1 1 1.493-.154 6.5 6.5 0 1 0 1.18-4.458l1.358 1.358A.25.25 0 0 1 3.896 6H.25A.25.25 0 0 1 0 5.75V2.104a.25.25 0 0 1 .427-.177M7.75 4a.75.75 0 0 1 .75.75v2.992l2.028.812a.75.75 0 0 1-.557 1.392l-2.5-1A.75.75 0 0 1 7 8.25v-3.5A.75.75 0 0 1 7.75 4"/></svg> <b>4,570</b> commits
+			</a>
+			<a class="item muted " href="/espressif/arduino-esp32/branches">
+				<svg viewBox="0 0 16 16" class="svg octicon-git-branch" aria-hidden="true" width="16" height="16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.5 2.5 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25m-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0m8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5M4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5"/></svg> <b>78</b> branches
+			</a>
+			
+				<a class="item muted " href="/espressif/arduino-esp32/tags">
+					<svg viewBox="0 0 16 16" class="svg octicon-tag" aria-hidden="true" width="16" height="16"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.75 1.75 0 0 1 1 7.775m1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> <b>97</b> tags
+				</a>
+			
+			<span class="item" data-tooltip-content="git: 2.3 GiB, lfs: 0 B">
+				
+				<svg viewBox="0 0 16 16" class="svg octicon-database" aria-hidden="true" width="16" height="16"><path d="M1 3.5c0-.626.292-1.165.7-1.59.406-.422.956-.767 1.579-1.041C4.525.32 6.195 0 8 0s3.475.32 4.722.869c.622.274 1.172.62 1.578 1.04.408.426.7.965.7 1.591v9c0 .626-.292 1.165-.7 1.59-.406.422-.956.767-1.579 1.041C11.476 15.68 9.806 16 8 16c-1.805 0-3.475-.32-4.721-.869-.623-.274-1.173-.62-1.579-1.04-.408-.426-.7-.965-.7-1.591Zm1.5 0c0 .133.058.318.282.551.227.237.591.483 1.101.707C4.898 5.205 6.353 5.5 8 5.5s3.101-.295 4.118-.742c.508-.224.873-.471 1.1-.708.224-.232.282-.417.282-.55s-.058-.318-.282-.551c-.227-.237-.591-.483-1.101-.707C11.102 1.795 9.647 1.5 8 1.5s-3.101.295-4.118.742c-.508.224-.873.471-1.1.708-.224.232-.282.417-.282.55m0 4.5c0 .133.058.318.282.551.227.237.591.483 1.101.707C4.898 9.705 6.353 10 8 10s3.101-.295 4.118-.742c.508-.224.873-.471 1.1-.708.224-.232.282-.417.282-.55V5.724c-.241.15-.503.286-.778.407C11.475 6.68 9.805 7 8 7s-3.475-.32-4.721-.869a6 6 0 0 1-.779-.407Zm0 2.225V12.5c0 .133.058.318.282.55.227.237.592.484 1.1.708 1.016.447 2.471.742 4.118.742s3.102-.295 4.117-.742c.51-.224.874-.47 1.101-.707.224-.233.282-.418.282-.551v-2.275c-.241.15-.503.285-.778.406-1.247.549-2.917.869-4.722.869s-3.475-.32-4.721-.869a6 6 0 0 1-.779-.406"/></svg> <b>2.3</b> GiB
+			</span>
+		
+	</div>
+	
+		<details class="stats" id="language-stats">
+			<summary>
+				<stats-bar>
+					
+						<div class="slice" style="width: 74.1%; background-color: #f34b7d" data-tooltip-placement="top" data-tooltip-content=C&#43;&#43; data-tooltip-follow-cursor="horizontal"></div>
+					
+						<div class="slice" style="width: 19.5%; background-color: #555555" data-tooltip-placement="top" data-tooltip-content=C data-tooltip-follow-cursor="horizontal"></div>
+					
+						<div class="slice" style="width: 5.7%; background-color: #3572A5" data-tooltip-placement="top" data-tooltip-content=Python data-tooltip-follow-cursor="horizontal"></div>
+					
+						<div class="slice" style="width: 0.3%; background-color: #e34c26" data-tooltip-placement="top" data-tooltip-content=HTML data-tooltip-follow-cursor="horizontal"></div>
+					
+						<div class="slice" style="width: 0.2%; background-color: #89e051" data-tooltip-placement="top" data-tooltip-content=Shell data-tooltip-follow-cursor="horizontal"></div>
+					
+						<div class="slice" style="width: 0.2%; background-color: #cccccc" data-tooltip-placement="top" data-tooltip-content=other data-tooltip-follow-cursor="horizontal"></div>
+					
+				</stats-bar>
+			</summary>
+			<ul>
+				
+					<li>
+						<i class="color-icon" style="background-color: #f34b7d"></i>
+						<span>
+							
+								C&#43;&#43;
+							
+						</span>
+						74.1%
+					</li>
+				
+					<li>
+						<i class="color-icon" style="background-color: #555555"></i>
+						<span>
+							
+								C
+							
+						</span>
+						19.5%
+					</li>
+				
+					<li>
+						<i class="color-icon" style="background-color: #3572A5"></i>
+						<span>
+							
+								Python
+							
+						</span>
+						5.7%
+					</li>
+				
+					<li>
+						<i class="color-icon" style="background-color: #e34c26"></i>
+						<span>
+							
+								HTML
+							
+						</span>
+						0.3%
+					</li>
+				
+					<li>
+						<i class="color-icon" style="background-color: #89e051"></i>
+						<span>
+							
+								Shell
+							
+						</span>
+						0.2%
+					</li>
+				
+					<li>
+						<i class="color-icon" style="background-color: #cccccc"></i>
+						<span>
+							
+								Other
+							
+						</span>
+						0.2%
+					</li>
+				
+			</ul>
+		</details>
+	
+</div>
+
+
+		
+		
+		
+		<div class="repo-button-row">
+			<div class="button-sequence tw-gap-y-2">
+				
+
+
+
+
+
+
+	
+
+
+
+
+<script type="module">
+	const data = {
+		'textReleaseCompare': "Compare",
+		'textCreateTag': "Create tag %s",
+		'textCreateBranch': "Create branch %s",
+		'textCreateBranchFrom': "from \"%s\"",
+		'textBranches': "Branches",
+		'textTags': "Tags",
+		'textDefaultBranchLabel': "default",
+
+		'mode': 'branches',
+		'showBranchesInDropdown':  true ,
+		'searchFieldPlaceholder': 'Filter branch or tag...',
+		'branchForm':  null ,
+		'disableCreateBranch':  true ,
+		'setAction':  null ,
+		'submitForm':  null ,
+		'viewType': "branch",
+		'refName': "master",
+		'commitIdShort': "d6b394036c",
+		'tagName': "",
+		'branchName': "master",
+		'noTag':  null ,
+		'defaultSelectedRefName': "master",
+		'repoDefaultBranch': "master",
+		'enableFeed':  true ,
+		'rssURLPrefix': '\/espressif\/arduino-esp32/rss/branch/',
+		'branchURLPrefix': '\/espressif\/arduino-esp32/src/branch/',
+		'branchURLSuffix': '',
+		'tagURLPrefix': '\/espressif\/arduino-esp32/src/tag/',
+		'tagURLSuffix': '',
+		'repoLink': "/espressif/arduino-esp32",
+		'treePath': "",
+		'branchNameSubURL': "branch/master",
+		'noResults': "No results found.",
+	};
+	
+	window.config.pageData.branchDropdownDataList = window.config.pageData.branchDropdownDataList || [];
+	window.config.pageData.branchDropdownDataList.push(data);
+</script>
+
+<div class="js-branch-tag-selector ">
+	
+	<div class="ui dropdown custom">
+		<button class="branch-dropdown-button gt-ellipsis ui basic small compact button tw-flex tw-m-0">
+			<span class="text tw-flex tw-items-center tw-mr-1 gt-ellipsis">
+				
+					
+						<svg viewBox="0 0 16 16" class="svg octicon-git-branch" aria-hidden="true" width="16" height="16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.5 2.5 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25m-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0m8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5M4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5"/></svg>
+					
+					<strong ref="dropdownRefName" class="tw-ml-2 tw-inline-block gt-ellipsis">master</strong>
+				
+			</span>
+			<svg viewBox="0 0 16 16" class="dropdown icon svg octicon-triangle-down" aria-hidden="true" width="14" height="14"><path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427"/></svg>
+		</button>
+	</div>
+</div>
+
+				
+					
+					
+					
+					
+					<a id="new-pull-request" role="button" class="ui compact basic button" href="/espressif/arduino-esp32/compare/master...master"
+						data-tooltip-content="Compare">
+						<svg viewBox="0 0 16 16" class="svg octicon-git-pull-request" aria-hidden="true" width="16" height="16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25m5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354M3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5m0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5m8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0"/></svg>
+					</a>
+				
+				
+				
+					<a href="/espressif/arduino-esp32/find/branch/master" class="ui compact basic button">Find a file</a>
+				
+
+				
+
+				
+				
+			</div>
+			<div class="tw-flex tw-items-center max-[390px]:tw-w-full">
+				
+				
+					<div class="clone-panel ui action tiny input max-[390px]:tw-w-full">
+						
+
+	<button class="ui small button" id="repo-clone-https" data-link="https://ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn/espressif/arduino-esp32.git">
+		HTTPS
+	</button>
+
+
+<input id="repo-clone-url" size="20" class="js-clone-url" value="https://ec2-52-83-11-71.cn-northwest-1.compute.amazonaws.com.cn/espressif/arduino-esp32.git" readonly>
+<button class="ui small icon button" id="clipboard-btn" data-tooltip-content="Copy URL" data-clipboard-target="#repo-clone-url" aria-label="Copy URL">
+	<svg viewBox="0 0 16 16" class="svg octicon-copy" aria-hidden="true" width="14" height="14"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>
+</button>
+
+						<button class="ui small jump dropdown icon button" data-tooltip-content="More operations">
+							<svg viewBox="0 0 16 16" class="svg octicon-kebab-horizontal" aria-hidden="true" width="16" height="16"><path d="M8 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M1.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m13 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3"/></svg>
+							<div class="menu">
+								
+								
+								
+									<a class="item js-clone-url-editor" data-href-template="vscode://vscode.git/clone?url={url}"><svg viewBox="-1 -1 34 34" class="tw-mr-2 svg gitea-open-with-vscode" aria-hidden="true" width="16" height="16"><path d="M30.9 3.4 24.3.3a2 2 0 0 0-2.3.4L9.4 12.2 3.9 8c-.5-.4-1.2-.4-1.7 0L.4 9.8c-.5.5-.5 1.4 0 2L5.2 16 .4 20.3c-.5.6-.5 1.5 0 2L2.2 24c.5.5 1.2.5 1.7 0l5.5-4L22 31.2a2 2 0 0 0 2.3.4l6.6-3.2a2 2 0 0 0 1.1-1.8V5.2a2 2 0 0 0-1.1-1.8M24 23.3 14.4 16 24 8.7z"/></svg>Open with VS Code</a>
+								
+									<a class="item js-clone-url-editor" data-href-template="vscodium://vscode.git/clone?url={url}"><svg xml:space="preserve" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" clip-rule="evenodd" viewBox="0 0 16 16" class="tw-mr-2 svg gitea-open-with-vscodium" aria-hidden="true" width="16" height="16"><path fill-rule="nonzero" d="m10.2.2.5-.3c.3 0 .5.2.7.4l.2.8-.2 1-.8 2.4c-.3 1-.4 2 0 2.9l.8-2c.2 0 .4.1.4.3l-.3 1L9.2 13l3.1-2.9c.3-.2.7-.5.8-1a2 2 0 0 0-.3-1c-.2-.5-.5-.9-.6-1.4l.1-.7c.1-.1.3-.2.5-.1.2 0 .3.2.4.4.3.5.4 1.2.5 1.8l.6-1.2c0-.2.2-.4.4-.6l.4-.2c.2 0 .4.3.4.4v.6l-.8 1.6-1.4 1.8 1-.4c.2 0 .6.2.7.5 0 .2 0 .4-.2.5-.3.2-.6.2-1 .2-1 0-2.2.6-2.9 1.4L9.6 15c-.4.4-.9 1-1.4.8-.8-.1-.8-1.3-1-1.8 0-.3-.2-.6-.4-.7-.3-.2-.5-.3-.8-.3-.6-.1-1.2 0-1.8-.2l-.8-.4-.4-.7c-.3-.6-.3-1.2-.5-1.8A4 4 0 0 0 1 8l-.4-.4v-.4c.2-.2.5-.2.7 0 .5.2.5.8 1 1.1V6.2s.3-.1.4 0l.2.5L3 9c.4-.4.6-1 .5-1.5L3.4 7l.3-.2c.2 0 .3.2.4.3v.7c0 .6-.3 1.1-.4 1.7-.2.4-.3 1-.1 1.4.1.5.5.9.9 1 .5.3 1.1.4 1.7.4-.4-.6-.7-1.2-.7-2 0-.7.4-1.3.6-2C6.3 7 5.7 5.8 4.8 5l-1.5-.7c-.4-.2-.7-.7-.7-1.2.3-.1.7 0 1 .1L5 4.5l.6.1c.2-.3 0-.6-.2-.8-.3-.5-1-.6-1.3-1a.9.9 0 0 1-.2-.8c0-.2.3-.4.5-.4.4 0 .7.3.9.5.8.8 1.2 1.8 1.4 3s0 2.5-.2 3.7c0 .3-.2.5-.1.8l.2.2c.2 0 .4 0 .5-.2.4-.3.8-.8.9-1.3l.1-1.2.1-.6.4-.2.3.3v.6c-.1.5-.2 1-.5 1.6a2 2 0 0 1-.6 1l-1 1c-.1.2-.2.6-.1.9 0 .2.2.4.4.5.4.2.8.2 1 0 .3-.1.5-.4.7-.6l.5-1.4.4-2.5C9.7 7 9.6 6 9 5.2c-.2-.4-.5-.7-1-1l-1-.8c-.2-.3-.4-.7-.3-1.2h.6c.4.1.7.4.9.8s.4.8.9 1l-1-2c-.1-.3-.3-.5-.2-.8 0-.2.2-.4.4-.4s.4.1.5.3l.2.5 1 3.1a4 4 0 0 0 .4-2.3L10 1V.2Z"/></svg>Open with VSCodium</a>
+								
+									<a class="item js-clone-url-editor" data-href-template="jetbrains://idea/checkout/git?idea.required.plugins.id=Git4Idea&amp;checkout.repo={url}"><svg xml:space="preserve" viewBox="0 0 70 70" class="tw-mr-2 svg gitea-open-with-jetbrains" aria-hidden="true" width="16" height="16"><linearGradient id="gitea-open-with-jetbrains__a" x1=".79" x2="33.317" y1="40.089" y2="40.089" gradientUnits="userSpaceOnUse"><stop offset=".258" style="stop-color:#f97a12"/><stop offset=".459" style="stop-color:#b07b58"/><stop offset=".724" style="stop-color:#577bae"/><stop offset=".91" style="stop-color:#1e7ce5"/><stop offset="1" style="stop-color:#087cfa"/></linearGradient><path d="M17.7 54.6.8 41.2l8.4-15.6L33.3 35z" style="fill:url(#gitea-open-with-jetbrains__a)"/><linearGradient id="gitea-open-with-jetbrains__b" x1="25.767" x2="79.424" y1="24.88" y2="54.57" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:#f97a12"/><stop offset=".072" style="stop-color:#cb7a3e"/><stop offset=".154" style="stop-color:#9e7b6a"/><stop offset=".242" style="stop-color:#757b91"/><stop offset=".334" style="stop-color:#537bb1"/><stop offset=".432" style="stop-color:#387ccc"/><stop offset=".538" style="stop-color:#237ce0"/><stop offset=".655" style="stop-color:#147cef"/><stop offset=".792" style="stop-color:#0b7cf7"/><stop offset="1" style="stop-color:#087cfa"/></linearGradient><path d="m70 18.7-1.3 40.5L41.8 70 25.6 59.6 49.3 35 38.9 12.3l9.3-11.2z" style="fill:url(#gitea-open-with-jetbrains__b)"/><linearGradient id="gitea-open-with-jetbrains__c" x1="63.228" x2="48.29" y1="42.915" y2="-1.719" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:#fe315d"/><stop offset=".078" style="stop-color:#cb417e"/><stop offset=".16" style="stop-color:#9e4e9b"/><stop offset=".247" style="stop-color:#755bb4"/><stop offset=".339" style="stop-color:#5365ca"/><stop offset=".436" style="stop-color:#386ddb"/><stop offset=".541" style="stop-color:#2374e9"/><stop offset=".658" style="stop-color:#1478f3"/><stop offset=".794" style="stop-color:#0b7bf8"/><stop offset="1" style="stop-color:#087cfa"/></linearGradient><path d="M70 18.7 48.7 43.9l-9.8-31.6 9.3-11.2z" style="fill:url(#gitea-open-with-jetbrains__c)"/><linearGradient id="gitea-open-with-jetbrains__d" x1="10.72" x2="55.524" y1="16.473" y2="90.58" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:#fe315d"/><stop offset=".04" style="stop-color:#f63462"/><stop offset=".104" style="stop-color:#df3a71"/><stop offset=".167" style="stop-color:#c24383"/><stop offset=".291" style="stop-color:#ad4a91"/><stop offset=".55" style="stop-color:#755bb4"/><stop offset=".917" style="stop-color:#1d76ed"/><stop offset="1" style="stop-color:#087cfa"/></linearGradient><path d="M33.7 58.1 5.6 68.3l4.5-15.8L16 33.1 0 27.7 10.1 0l22 2.7 21.6 24.7z" style="fill:url(#gitea-open-with-jetbrains__d)"/><path d="M13.7 13.5h43.2v43.2H13.7z" style="fill:#000"/><path d="M17.7 48.6h16.2v2.7H17.7zM29.4 22.4v-3.3h-9v3.3H23v11.3h-2.6V37h9v-3.3h-2.5V22.4zM38 37.3c-1.4 0-2.6-.3-3.5-.8s-1.7-1.2-2.3-1.9l2.5-2.8c.5.6 1 1 1.5 1.3s1.1.5 1.7.5c.7 0 1.3-.2 1.8-.7.4-.5.6-1.2.6-2.3V19.1h4v11.7c0 1.1-.1 2-.4 2.8s-.7 1.4-1.3 2c-.5.5-1.2 1-2 1.2-.8.3-1.6.5-2.6.5" style="fill:#fff"/></svg>Open with Intellij IDEA</a>
+								
+							</div>
+						</button>
+						<script>
+	
+	
+	
+	
+	
+	
+	(window.updateCloneStates = function() {
+		const httpsBtn = document.getElementById('repo-clone-https');
+		const sshBtn = document.getElementById('repo-clone-ssh');
+		const value = localStorage.getItem('repo-clone-protocol') || 'https';
+		const isSSH = value === 'ssh' && sshBtn || value !== 'ssh' && !httpsBtn;
+
+		if (httpsBtn) {
+			httpsBtn.textContent = window.origin.split(':')[0].toUpperCase();
+			httpsBtn.classList.toggle('primary', !isSSH);
+			httpsBtn.classList.toggle('basic', isSSH);
+		}
+		if (sshBtn) {
+			sshBtn.classList.toggle('primary', isSSH);
+			sshBtn.classList.toggle('basic', !isSSH);
+		}
+
+		const btn = isSSH ? sshBtn : httpsBtn;
+		if (!btn) return;
+
+		
+		function toOriginUrl(urlStr) {
+			try {
+				if (urlStr.startsWith('http://') || urlStr.startsWith('https://') || urlStr.startsWith('/')) {
+					const {origin, protocol, hostname, port} = window.location;
+					const url = new URL(urlStr, origin);
+					url.protocol = protocol;
+					url.hostname = hostname;
+					url.port = port || (protocol === 'https:' ? '443' : '80');
+					return url.toString();
+				}
+			} catch {}
+			return urlStr;
+		}
+		const link = toOriginUrl(btn.getAttribute('data-link'));
+
+		for (const el of document.getElementsByClassName('js-clone-url')) {
+			el[el.nodeName === 'INPUT' ? 'value' : 'textContent'] = link;
+		}
+		for (const el of document.getElementsByClassName('js-clone-url-editor')) {
+			el.href = el.getAttribute('data-href-template').replace('{url}', encodeURIComponent(link));
+		}
+	})();
+</script>
+
+					</div>
+				
+				
+			</div>
+		</div>
+
+		
+			
+
+			
+
+		
+
+		
+			
+			
+			
+				<div class="code-search tw-w-full tw-py-2 tw-px-2 tw-bg-box-header tw-rounded-t tw-border tw-border-secondary tw-border-b-0">
+					<form class="ui form ignore-dirty" action="/espressif/arduino-esp32/search/branch/master" method="get" data-test-tag="codesearch">
+						<input type="hidden" name="path" value="">
+						
+
+
+
+
+
+<div class="ui small fluid action input">
+	
+
+
+<input type="search" spellcheck="false" name="q" maxlength="255" placeholder="Search code…">
+
+	<div class="ui small dropdown selection " data-tooltip-content="Search type">
+		<svg viewBox="0 0 16 16" class="dropdown icon svg octicon-triangle-down" aria-hidden="true" width="14" height="14"><path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427"/></svg>
+		<div class="text">
+			Exact
+		</div>
+		<div class="menu" data-test-tag="fuzzy-dropdown">
+			
+				
+				<label class="active item" data-value="exact" data-tooltip-content="Include only results that match the exact search term">
+					<input hidden type="radio" name="mode" value="exact" checked/>
+					Exact
+				</label>
+			
+				
+				<label class="item" data-value="union" data-tooltip-content="Include results that match any of the whitespace separated keywords">
+					<input hidden type="radio" name="mode" value="union"/>
+					Union
+				</label>
+			
+				
+				<label class="item" data-value="regexp" data-tooltip-content="Interpret the search term as a regular expression">
+					<input hidden type="radio" name="mode" value="regexp"/>
+					RegExp
+				</label>
+			
+		</div>
+	</div>
+	
+
+<button class="ui small icon button" aria-label="Search…" ><svg viewBox="0 0 16 16" class="svg octicon-search" aria-hidden="true" width="16" height="16"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7"/></svg></button>
+
+</div>
+
+					</form>
+				</div>
+			
+			<table id="repo-files-table" class="ui single line table tw-mt-0" >
+	<thead>
+		<tr class="commit-list">
+			<th class="tw-overflow-hidden" colspan="2">
+				<div class="tw-flex">
+					<div class="latest-commit">
+						
+	
+		
+			<img loading="lazy" alt="" class="ui avatar tw-align-middle tw-mr-2" src="/assets/img/avatar_default.png" title="Taha Zarif" width="24" height="24"/>
+			<span class="author-wrapper" title="Taha Zarif"><strong>Taha Zarif</strong></span>
+		
+	
+	
+
+	
+	
+
+<a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" rel="nofollow" class="sha label isSigned">
+	<span class="shortsha">d6b394036c</span><div class="signature">
+	
+		<span title="No known key found for this signature in database"><svg viewBox="0 0 14 16" class="svg gitea-unlock" aria-hidden="true" width="16" height="16"><path d="M12.5 8H4.75V4.778c0-1.237.99-2.265 2.228-2.278A2.253 2.253 0 0 1 9.25 4.75v.5c0 .416.334.75.75.75h1c.416 0 .75-.334.75-.75v-.5c0-2.625-2.14-4.76-4.766-4.75C4.36.01 2.25 2.172 2.25 4.797V8H1.5A1.5 1.5 0 0 0 0 9.5v5A1.5 1.5 0 0 0 1.5 16h11a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 12.5 8"/></svg></span>
+	
+</div>
+</a>
+
+	
+	
+		<span class="tw-align-middle " data-tippy="commit-statuses" tabindex="0">
+			
+
+
+
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text red svg octicon-x" aria-hidden="true" width="18" height="18"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.75.75 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L8 9.06l-3.22 3.22a.75.75 0 0 1-1.042-.018.75.75 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06"/></svg>
+
+
+
+		</span>
+	
+	<div class="tippy-target">
+		
+
+
+<div class="commit-status-panel">
+	<div class="ui top attached header commit-status-header">
+		
+			Some checks failed
+		
+
+		
+	</div>
+
+	<div class="commit-status-list">
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Arduino as ESP-IDF Component / Check CMakeLists (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/937/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Arduino as ESP-IDF Component / Check Examples Match (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/937/jobs/1">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Arduino as ESP-IDF Component / Set Matrix (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/937/jobs/2">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">CodeQL Analysis / CodeQL actions analysis (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/938/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">CodeQL Analysis / CodeQL cpp analysis (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/938/jobs/1">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">CodeQL Analysis / CodeQL python analysis (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/938/jobs/2">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Plumber / plumber (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/939/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Pre-commit hooks / Check if fixes are needed (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/940/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Generate chunks (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Arduino on macOS-latest (push) <span class="text light-2">Blocked by required conditions</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/2">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Arduino on windows-latest (push) <span class="text light-2">Blocked by required conditions</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/3">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Merge ccache (push) <span class="text light-2">Blocked by required conditions</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/4">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Save  artifacts (push) <span class="text light-2">Blocked by required conditions</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/5">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Merge compile commands (push) <span class="text light-2">Blocked by required conditions</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/6">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Compilation Tests / Upload PR number (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/941/jobs/7">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+
+
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text red svg octicon-x" aria-hidden="true" width="18" height="18"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.75.75 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L8 9.06l-3.22 3.22a.75.75 0 0 1-1.042-.018.75.75 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06"/></svg>
+
+
+
+				<div class="status-context gt-ellipsis">upload-idf-component.yml / Fix ADC continuous initialization recovery (#13225) (push) <span class="text light-2">Failing after 0s</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/942/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+			<div class="commit-status-item">
+				
+
+	<svg viewBox="0 0 16 16" class="commit-status icon text yellow svg octicon-dot-fill" aria-hidden="true" width="18" height="18"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8"/></svg>
+
+
+
+
+
+
+				<div class="status-context gt-ellipsis">Upload Tests / Check if mock upload should run (push) <span class="text light-2">Waiting to run</span></div>
+				<div class="ui status-details">
+					
+					<span><a href="/espressif/arduino-esp32/actions/runs/943/jobs/0">Details</a></span>
+				</div>
+			</div>
+		
+		
+	</div>
+</div>
+
+
+	</div>
+
+
+	
+	<span class="grey commit-summary" title="Fix ADC continuous initialization recovery (#13225)"><span class="message-wrapper"><a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">Fix ADC continuous initialization recovery (</a><a href="/espressif/arduino-esp32/issues/13225" class="ref-issue">#13225</a><a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">)</a></span>
+		
+			<button class="ui button js-toggle-commit-body ellipsis-button" aria-expanded="false">...</button>
+			<pre class="commit-body tw-hidden">* fix(adc): roll back failed continuous initialization
+
+* test(adc): cover invalid arguments and continuous init recovery
+
+---------
+
+Co-authored-by: Jan Procházka &lt;90197375+P-R-O-C-H-Y@users.noreply.github.com&gt;</pre>
+		
+	</span>
+
+
+					</div>
+				</div>
+			</th>
+			<th class="text grey right age"><relative-time prefix="" tense="past" datetime="2026-12-10T21:51:20+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 21:51:20 +02:00</relative-time></th>
+		</tr>
+	</thead>
+	<tbody>
+		
+		
+			
+			
+			<tr data-entryname=".github" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.github" title=".github">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>.github
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c53b8f1f522e886f9fdbd2b5447bca8ae98aaeb7" class="default-link muted">ci: update report-size-deltas to last commit (</a><a href="/espressif/arduino-esp32/issues/13223" class="ref-issue">#13223</a><a href="/espressif/arduino-esp32/commit/c53b8f1f522e886f9fdbd2b5447bca8ae98aaeb7" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-08T13:36:23+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-08 13:36:23 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".gitlab" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.gitlab" title=".gitlab">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>.gitlab
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="cores" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/cores/esp32" title="cores/esp32">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg><span class="text light-2">cores</span>/esp32
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">Fix ADC continuous initialization recovery (</a><a href="/espressif/arduino-esp32/issues/13225" class="ref-issue">#13225</a><a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-10T21:51:20+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 21:51:20 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="docs" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/docs" title="docs">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>docs
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/dc94d2fd80a49b30ea8b46604d07b4676a1189f3" class="default-link muted">feat(usb): Add TinyUSB MIDI host (</a><a href="/espressif/arduino-esp32/issues/13214" class="ref-issue">#13214</a><a href="/espressif/arduino-esp32/commit/dc94d2fd80a49b30ea8b46604d07b4676a1189f3" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-09T09:32:54+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-09 09:32:54 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="idf_component_examples" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/idf_component_examples" title="idf_component_examples">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>idf_component_examples
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="libraries" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/libraries" title="libraries">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>libraries
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/5e6814de60ea3cd7b16e9ad86906ceaa5de95312" class="default-link muted">feat(boards): add DFRobot boards and lock fixed flash/PSRAM configs (</a><a href="/espressif/arduino-esp32/issues/13228" class="ref-issue">#13228</a><a href="/espressif/arduino-esp32/commit/5e6814de60ea3cd7b16e9ad86906ceaa5de95312" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-10T11:58:43+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 11:58:43 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="package" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/package" title="package">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>package
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/ff21bacfc6e1f78fa8f382f491517aba38f1e773" class="default-link muted">change(esptool): Upgrade to version 5.7.0 (</a><a href="/espressif/arduino-esp32/issues/13205" class="ref-issue">#13205</a><a href="/espressif/arduino-esp32/commit/ff21bacfc6e1f78fa8f382f491517aba38f1e773" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-02T18:55:30+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-02 18:55:30 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="tests" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/tests" title="tests">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>tests
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">Fix ADC continuous initialization recovery (</a><a href="/espressif/arduino-esp32/issues/13225" class="ref-issue">#13225</a><a href="/espressif/arduino-esp32/commit/d6b394036c29608b4580cdd5350f684dbd1041cc" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-10T21:51:20+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 21:51:20 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="tools" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/tools" title="tools">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>tools
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/88315fe13d101a18ae6a8476b0c3d5d7ca127c73" class="default-link muted">fix(logging): Log skipped checksum and sketch-cost parse errors (</a><a href="/espressif/arduino-esp32/issues/13201" class="ref-issue">#13201</a><a href="/espressif/arduino-esp32/commit/88315fe13d101a18ae6a8476b0c3d5d7ca127c73" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-02T11:29:44+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-02 11:29:44 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="variants" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/variants" title="variants">
+									
+									
+									<svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file-directory-fill" aria-hidden="true" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1z"/></svg>variants
+									
+								</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/4aa09a0f9afb61f08934d93622ed0f93068d98df" class="default-link muted">Add Heltec WiFi LoRa 32 V4 R8 board support (</a><a href="/espressif/arduino-esp32/issues/13246" class="ref-issue">#13246</a><a href="/espressif/arduino-esp32/commit/4aa09a0f9afb61f08934d93622ed0f93068d98df" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-10T11:59:46+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 11:59:46 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".clang-format" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.clang-format" title=".clang-format"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.clang-format</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/6bfcd6d9a9a7ecd07d656a7a88673c93e7d4d537" class="default-link muted">refactor(style): Change some style options (</a><a href="/espressif/arduino-esp32/issues/9526" class="ref-issue">#9526</a><a href="/espressif/arduino-esp32/commit/6bfcd6d9a9a7ecd07d656a7a88673c93e7d4d537" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-04-19T18:16:55+03:00" data-tooltip-content data-tooltip-interactive="true">2024-04-19 18:16:55 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".codespellrc" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.codespellrc" title=".codespellrc"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.codespellrc</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/d0eedb3486dc86b7765219e1b88a6aac27f605d3" class="default-link muted">ci(codespell): Add block ignore regex</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-05-12T19:35:31-03:00" data-tooltip-content data-tooltip-interactive="true">2026-05-12 19:35:31 -03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".editorconfig" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.editorconfig" title=".editorconfig"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.editorconfig</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/4ca635a3b6234a5dca5dfc3f44647235666b431d" class="default-link muted">ci(json): Add requires_any field and use QIO by default to match IDE (</a><a href="/espressif/arduino-esp32/issues/10472" class="ref-issue">#10472</a><a href="/espressif/arduino-esp32/commit/4ca635a3b6234a5dca5dfc3f44647235666b431d" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-10-19T12:00:48+03:00" data-tooltip-content data-tooltip-interactive="true">2024-10-19 12:00:48 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".flake8" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.flake8" title=".flake8"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.flake8</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/03d0566ca7e1082126228bec5f74002679019b67" class="default-link muted">fix(pre-commit): Increase threshold for function complexity</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2025-09-05T10:22:09-03:00" data-tooltip-content data-tooltip-interactive="true">2025-09-05 10:22:09 -03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".gitignore" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.gitignore" title=".gitignore"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.gitignore</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/7e83675f8bad2fd7772e2282dc8e5e0482974957" class="default-link muted">feat(docs): Add automatic API reference generation (</a><a href="/espressif/arduino-esp32/issues/13196" class="ref-issue">#13196</a><a href="/espressif/arduino-esp32/commit/7e83675f8bad2fd7772e2282dc8e5e0482974957" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-02T19:05:22+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-02 19:05:22 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".gitlab-ci.yml" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.gitlab-ci.yml" title=".gitlab-ci.yml"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.gitlab-ci.yml</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/7cdfb5171e5a22b555f115b807de1039a896e7b4" class="default-link muted">ci(tests): Move hardware tests to GitLab (</a><a href="/espressif/arduino-esp32/issues/11890" class="ref-issue">#11890</a><a href="/espressif/arduino-esp32/commit/7cdfb5171e5a22b555f115b807de1039a896e7b4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2025-10-06T11:15:08+03:00" data-tooltip-content data-tooltip-interactive="true">2025-10-06 11:15:08 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".gitmodules" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.gitmodules" title=".gitmodules"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.gitmodules</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/5502879a5b25e5fff84a7058f448be481c0a1f73" class="default-link muted">v2.0.0 Add support for ESP32S2 and update ESP-IDF to 4.4 (</a><a href="/espressif/arduino-esp32/issues/4996" class="ref-issue">#4996</a><a href="/espressif/arduino-esp32/commit/5502879a5b25e5fff84a7058f448be481c0a1f73" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2021-04-05T14:23:58+03:00" data-tooltip-content data-tooltip-interactive="true">2021-04-05 14:23:58 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".plumber.yaml" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.plumber.yaml" title=".plumber.yaml"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.plumber.yaml</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c5ef84fbc019a79a1a533ed69cba7cad61003bbd" class="default-link muted">ci(plumber): add a workflow that scores the CI workflows (</a><a href="/espressif/arduino-esp32/issues/13115" class="ref-issue">#13115</a><a href="/espressif/arduino-esp32/commit/c5ef84fbc019a79a1a533ed69cba7cad61003bbd" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-17T12:08:45+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-17 12:08:45 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".pre-commit-config.yaml" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.pre-commit-config.yaml" title=".pre-commit-config.yaml"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.pre-commit-config.yaml</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/d0eedb3486dc86b7765219e1b88a6aac27f605d3" class="default-link muted">ci(codespell): Add block ignore regex</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-05-12T19:35:31-03:00" data-tooltip-content data-tooltip-interactive="true">2026-05-12 19:35:31 -03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".prettierignore" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.prettierignore" title=".prettierignore"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.prettierignore</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/4909decbff766a81bac4b4119697fea6ff4d7e45" class="default-link muted">Style Checker and Pre-commit hook CI (</a><a href="/espressif/arduino-esp32/issues/9132" class="ref-issue">#9132</a><a href="/espressif/arduino-esp32/commit/4909decbff766a81bac4b4119697fea6ff4d7e45" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-04-15T18:41:51+03:00" data-tooltip-content data-tooltip-interactive="true">2024-04-15 18:41:51 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".readthedocs.yaml" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.readthedocs.yaml" title=".readthedocs.yaml"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.readthedocs.yaml</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/5f30a41fb5642ff5a42e2a608a116ab6e44c81d7" class="default-link muted">Removed YML wron file and changed the YAML (</a><a href="/espressif/arduino-esp32/issues/8785" class="ref-issue">#8785</a><a href="/espressif/arduino-esp32/commit/5f30a41fb5642ff5a42e2a608a116ab6e44c81d7" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2023-10-20T16:35:06+03:00" data-tooltip-content data-tooltip-interactive="true">2023-10-20 16:35:06 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".shellcheckrc" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.shellcheckrc" title=".shellcheckrc"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.shellcheckrc</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/cd772f14371665b5ecaac194ce2779d057e268e4" class="default-link muted">ci(pre-commit): Add bash script formatter and linter (</a><a href="/espressif/arduino-esp32/issues/10681" class="ref-issue">#10681</a><a href="/espressif/arduino-esp32/commit/cd772f14371665b5ecaac194ce2779d057e268e4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-12-09T15:25:11+02:00" data-tooltip-content data-tooltip-interactive="true">2024-12-09 15:25:11 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname=".vale.ini" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/.vale.ini" title=".vale.ini"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>.vale.ini</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/fe349e67db77d632e99c1575fe182b238fbb697f" class="default-link muted">fix(webserver): Fix multiple clients authentication (</a><a href="/espressif/arduino-esp32/issues/12947" class="ref-issue">#12947</a><a href="/espressif/arduino-esp32/commit/fe349e67db77d632e99c1575fe182b238fbb697f" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-09-29T17:51:19+03:00" data-tooltip-content data-tooltip-interactive="true">2026-09-29 17:51:19 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="boards.txt" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/boards.txt" title="boards.txt"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>boards.txt</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/4aa09a0f9afb61f08934d93622ed0f93068d98df" class="default-link muted">Add Heltec WiFi LoRa 32 V4 R8 board support (</a><a href="/espressif/arduino-esp32/issues/13246" class="ref-issue">#13246</a><a href="/espressif/arduino-esp32/commit/4aa09a0f9afb61f08934d93622ed0f93068d98df" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-10T11:59:46+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-10 11:59:46 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="CMakeLists.txt" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/CMakeLists.txt" title="CMakeLists.txt"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>CMakeLists.txt</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/dc94d2fd80a49b30ea8b46604d07b4676a1189f3" class="default-link muted">feat(usb): Add TinyUSB MIDI host (</a><a href="/espressif/arduino-esp32/issues/13214" class="ref-issue">#13214</a><a href="/espressif/arduino-esp32/commit/dc94d2fd80a49b30ea8b46604d07b4676a1189f3" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-12-09T09:32:54+02:00" data-tooltip-content data-tooltip-interactive="true">2026-12-09 09:32:54 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="CODE_OF_CONDUCT.md" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/CODE_OF_CONDUCT.md" title="CODE_OF_CONDUCT.md"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>CODE_OF_CONDUCT.md</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/e04f050639357d495ab2be8aa456d1718b258f56" class="default-link muted">fix(spelling): Fix misspellings detected by codespell and enable it (</a><a href="/espressif/arduino-esp32/issues/10232" class="ref-issue">#10232</a><a href="/espressif/arduino-esp32/commit/e04f050639357d495ab2be8aa456d1718b258f56" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-08-28T15:43:02+03:00" data-tooltip-content data-tooltip-interactive="true">2024-08-28 15:43:02 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="CONTRIBUTING.md" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/CONTRIBUTING.md" title="CONTRIBUTING.md"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>CONTRIBUTING.md</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/aa56b17da1bc9904039f7483a8f3af16acdb88f2" class="default-link muted">docs(contributing): Add github contribution guidelines</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-08-03T09:45:27-03:00" data-tooltip-content data-tooltip-interactive="true">2026-08-03 09:45:27 -03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="idf_component.yml" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/idf_component.yml" title="idf_component.yml"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>idf_component.yml</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/1c2c72caa28ff2590352b7e350ccfc80d0c66665" class="default-link muted">feat(idf6): Add support for ESP-IDF v6.2 (</a><a href="/espressif/arduino-esp32/issues/13173" class="ref-issue">#13173</a><a href="/espressif/arduino-esp32/commit/1c2c72caa28ff2590352b7e350ccfc80d0c66665" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-26T16:54:39+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-26 16:54:39 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="Kconfig.projbuild" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/Kconfig.projbuild" title="Kconfig.projbuild"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>Kconfig.projbuild</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="keywords.txt" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/keywords.txt" title="keywords.txt"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>keywords.txt</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/db8baeb47ca03bce18ad0e446a95b1c694b8f92f" class="default-link muted">feat(dac): Add DAC support for S31 (</a><a href="/espressif/arduino-esp32/issues/13198" class="ref-issue">#13198</a><a href="/espressif/arduino-esp32/commit/db8baeb47ca03bce18ad0e446a95b1c694b8f92f" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-30T18:37:24+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-30 18:37:24 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="LICENSE.md" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/LICENSE.md" title="LICENSE.md"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>LICENSE.md</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/da5c6ab9aef9e5478fd2bd941101525a9e507a2f" class="default-link muted">Refactor repository with pre-commit hooks (</a><a href="/espressif/arduino-esp32/issues/9515" class="ref-issue">#9515</a><a href="/espressif/arduino-esp32/commit/da5c6ab9aef9e5478fd2bd941101525a9e507a2f" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2024-04-15T19:40:56+03:00" data-tooltip-content data-tooltip-interactive="true">2024-04-15 19:40:56 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="package.json" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/package.json" title="package.json"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>package.json</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="platform.txt" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/platform.txt" title="platform.txt"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>platform.txt</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="programmers.txt" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/programmers.txt" title="programmers.txt"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>programmers.txt</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/d4e20294e53ad28ab3eb5329d7e665e72013c626" class="default-link muted">Add support for ArduinoIDE 2.0.0 (</a><a href="/espressif/arduino-esp32/issues/6506" class="ref-issue">#6506</a><a href="/espressif/arduino-esp32/commit/d4e20294e53ad28ab3eb5329d7e665e72013c626" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2022-04-04T17:19:23+03:00" data-tooltip-content data-tooltip-interactive="true">2022-04-04 17:19:23 +03:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="README.md" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/README.md" title="README.md"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>README.md</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">Release v4.0.0 and add support for ESP32-S31 (</a><a href="/espressif/arduino-esp32/issues/12677" class="ref-issue">#12677</a><a href="/espressif/arduino-esp32/commit/c8f45c85dcda0e837d9ffdbf0ed3c16a4620c7a4" class="default-link muted">)</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-11-19T01:03:47+02:00" data-tooltip-content data-tooltip-interactive="true">2026-11-19 01:03:47 +02:00</relative-time></td>
+			</tr>
+		
+			
+			
+			<tr data-entryname="SECURITY.md" data-ready="true" class="ready entry">
+				<td class="name four wide">
+					<span class="truncate">
+						
+							
+								<a class="muted" href="/espressif/arduino-esp32/src/branch/master/SECURITY.md" title="SECURITY.md"><svg viewBox="0 0 16 16" class="tw-mr-2 svg octicon-file" aria-hidden="true" width="16" height="16"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914z"/></svg>SECURITY.md</a>
+							
+						
+					</span>
+				</td>
+				<td class="message nine wide">
+					<span class="truncate">
+						
+							
+							<a href="/espressif/arduino-esp32/commit/20119a9b559359eaee54be4c570a59d9d03009aa" class="default-link muted">docs(security): Add security policy</a>
+						
+					</span>
+				</td>
+				<td class="text right age three wide"><relative-time prefix="" tense="past" datetime="2026-08-03T09:41:43-03:00" data-tooltip-content data-tooltip-interactive="true">2026-08-03 09:41:43 -03:00</relative-time></td>
+			</tr>
+		
+	</tbody>
+</table>
+
+	<div id="readme" class="tab-size-2 non-diff-file-content">
+
+	
+
+	<h4 class="file-header ui top attached header tw-flex tw-items-center tw-justify-between tw-flex-wrap">
+		<div class="file-header-left tw-flex tw-items-center tw-pr-4 tw-flex-wrap tw-gap-2">
+			
+				<svg viewBox="0 0 16 16" class="svg octicon-book" aria-hidden="true" width="16" height="16"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.74 3.74 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574M8.755 4.75l-.004 7.322a3.75 3.75 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25"/></svg>
+				<strong><a class="default-link muted" href="#readme">README.md</a></strong>
+			
+		</div>
+		<div class="file-header-right file-actions tw-flex tw-items-center tw-flex-wrap">
+			
+			
+			
+		</div>
+	</h4>
+	<div class="ui bottom attached table unstackable segment">
+		
+		<div class="file-view markup markdown">
+			
+				<h1 id="user-content-arduino-core-for-the-esp32-family-of-socs" dir="auto">Arduino core for the ESP32 family of SoCs</h1>
+<p dir="auto"><a href="https://github.com/espressif/arduino-esp32/actions/workflows/push.yml?query=branch%3Amaster+event%3Apush" rel="nofollow"><img src="https://img.shields.io/github/actions/workflow/status/espressif/arduino-esp32/push.yml?branch=master&amp;event=push&amp;label=Compilation%20Tests" alt="Build Status"></a>
+<a href="https://github.com/espressif/arduino-esp32/actions/workflows/push.yml?query=branch%3Amaster+event%3Aschedule" rel="nofollow"><img src="https://img.shields.io/github/actions/workflow/status/espressif/arduino-esp32/push.yml?branch=master&amp;event=schedule&amp;label=Compilation%20Tests%20(Verbose)" alt="Verbose Build Status"></a>
+<a href="https://github.com/espressif/arduino-esp32/blob/gh-pages/LIBRARIES_TEST.md" rel="nofollow"><img src="https://img.shields.io/github/actions/workflow/status/espressif/arduino-esp32/lib.yml?branch=master&amp;event=schedule&amp;label=External%20Libraries%20Test" alt="External Libraries Test"></a>
+<a href="https://github.com/espressif/arduino-esp32/blob/gh-pages/runtime-test-results/RUNTIME_TEST_RESULTS.md" rel="nofollow"><img src="https://github.com/espressif/arduino-esp32/blob/gh-pages/runtime-test-results/badge.svg" alt="Runtime Tests"></a></p>
+<h3 id="user-content-need-help-or-have-a-question-join-the-chat-at-discord-https-discord-gg-8xy6e9crwv-or-open-a-new-discussion-https-github-com-espressif-arduino-esp32-discussions" dir="auto">Need help or have a question? Join the chat at <a href="https://discord.gg/8xY6e9crwv" rel="nofollow">Discord</a> or <a href="https://github.com/espressif/arduino-esp32/discussions" rel="nofollow">open a new Discussion</a></h3>
+<p dir="auto"><a href="https://discord.gg/8xY6e9crwv" rel="nofollow"><img src="https://img.shields.io/discord/1327272229427216425?logo=discord&amp;logoColor=white&amp;logoSize=auto&amp;label=Discord" alt="Discord invite"></a></p>
+<h2 id="user-content-contents" dir="auto">Contents</h2>
+<ul dir="auto">
+<li><a href="#user-content-development-status" rel="nofollow">Development Status</a></li>
+<li><a href="#user-content-development-planning" rel="nofollow">Development Planning</a></li>
+<li><a href="#user-content-documentation" rel="nofollow">Documentation</a></li>
+<li><a href="#user-content-supported-chips" rel="nofollow">Supported Chips</a></li>
+<li><a href="#user-content-decoding-exceptions" rel="nofollow">Decoding exceptions</a></li>
+<li><a href="#user-content-issuebug-report-template" rel="nofollow">Issue/Bug report template</a></li>
+<li><a href="#user-content-contributing" rel="nofollow">Contributing</a></li>
+</ul>
+<h3 id="user-content-development-status" dir="auto">Development Status</h3>
+<h4 id="user-content-latest-stable-release" dir="auto">Latest Stable Release</h4>
+<p dir="auto"><a href="https://github.com/espressif/arduino-esp32/releases/latest/" rel="nofollow"><img src="https://img.shields.io/github/release/espressif/arduino-esp32.svg" alt="Release Version"></a>
+<a href="https://github.com/espressif/arduino-esp32/releases/latest/" rel="nofollow"><img src="https://img.shields.io/github/release-date/espressif/arduino-esp32.svg" alt="Release Date"></a>
+<a href="https://github.com/espressif/arduino-esp32/releases/latest/" rel="nofollow"><img src="https://img.shields.io/github/downloads/espressif/arduino-esp32/latest/total.svg" alt="Downloads"></a></p>
+<h4 id="user-content-latest-development-release" dir="auto">Latest Development Release</h4>
+<p dir="auto"><a href="https://github.com/espressif/arduino-esp32/releases/" rel="nofollow"><img src="https://img.shields.io/github/release/espressif/arduino-esp32/all.svg" alt="Release Version"></a>
+<a href="https://github.com/espressif/arduino-esp32/releases/" rel="nofollow"><img src="https://img.shields.io/github/release-date-pre/espressif/arduino-esp32.svg" alt="Release Date"></a>
+<a href="https://github.com/espressif/arduino-esp32/releases/" rel="nofollow"><img src="https://img.shields.io/github/downloads-pre/espressif/arduino-esp32/latest/total.svg" alt="Downloads"></a></p>
+<h3 id="user-content-development-planning" dir="auto">Development Planning</h3>
+<p dir="auto">Our Development is fully tracked on this public <strong><a href="https://github.com/orgs/espressif/projects/3" rel="nofollow">Roadmap <span class="emoji" aria-label="party popper" data-alias="tada">🎉</span></a></strong></p>
+<p dir="auto">For even more information you can join our <strong><a href="https://github.com/espressif/arduino-esp32/discussions/categories/monthly-community-meetings" rel="nofollow">Monthly Community Meetings <span class="emoji" aria-label="bell" data-alias="bell">🔔</span></a>.</strong></p>
+<h3 id="user-content-documentation" dir="auto">Documentation</h3>
+<p dir="auto">You can use the <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/" rel="nofollow">Arduino-ESP32 Online Documentation</a> to get all information about this project.</p>
+<hr>
+<p dir="auto"><strong>Migration guide from version 2.x to 3.x is available <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/migration_guides/2.x_to_3.0.html" rel="nofollow">here</a>.</strong></p>
+<hr>
+<p dir="auto"><strong>APIs compatibility with ESP8266 and Arduino-CORE (Arduino.cc) is explained <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/libraries.html#apis" rel="nofollow">here</a>.</strong></p>
+<hr>
+<ul dir="auto">
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/getting_started.html" rel="nofollow">Getting Started</a></li>
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html" rel="nofollow">Installing (Windows, Linux and macOS)</a></li>
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/libraries.html" rel="nofollow">Libraries</a></li>
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/esp-idf_component.html" rel="nofollow">Arduino as an ESP-IDF component</a></li>
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/faq.html" rel="nofollow">FAQ</a></li>
+<li><a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/troubleshooting.html" rel="nofollow">Troubleshooting</a></li>
+</ul>
+<h3 id="user-content-supported-chips" dir="auto">Supported Chips</h3>
+<p dir="auto">Here are the ESP32 series supported by the Arduino-ESP32 project:</p>
+<table>
+<thead>
+<tr>
+<th><strong>SoC</strong></th>
+<th align="center"><strong>Stable</strong></th>
+<th align="center"><strong>Development</strong></th>
+<th align="center"><strong>Datasheet</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ESP32</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf" rel="nofollow">ESP32</a></td>
+</tr>
+<tr>
+<td>ESP32-C3</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf" rel="nofollow">ESP32-C3</a></td>
+</tr>
+<tr>
+<td>ESP32-C5</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-c5_datasheet_en.pdf" rel="nofollow">ESP32-C5</a></td>
+</tr>
+<tr>
+<td>ESP32-C6</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-c6_datasheet_en.pdf" rel="nofollow">ESP32-C6</a></td>
+</tr>
+<tr>
+<td>ESP32-H2</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-h2_datasheet_en.pdf" rel="nofollow">ESP32-H2</a></td>
+</tr>
+<tr>
+<td>ESP32-P4</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-p4_datasheet_en.pdf" rel="nofollow">ESP32-P4</a></td>
+</tr>
+<tr>
+<td>ESP32-S2</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-s2_datasheet_en.pdf" rel="nofollow">ESP32-S2</a></td>
+</tr>
+<tr>
+<td>ESP32-S3</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf" rel="nofollow">ESP32-S3</a></td>
+</tr>
+<tr>
+<td>ESP32-S31</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+<td align="center"><a href="https://www.espressif.com/sites/default/files/documentation/esp32-s31_datasheet_en.pdf" rel="nofollow">ESP32-S31</a></td>
+</tr>
+</tbody>
+</table>
+<blockquote class="attention-header attention-note"><p class="attention-title" dir="auto"><svg viewbox="0 0 16 16" class="attention-icon attention-note svg octicon-info" aria-hidden="true" width="16" height="16"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75M8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2"></path></svg><strong class="attention-note">Note</strong></p>
+<p dir="auto">ESP32-C2 and ESP32-C61 are also supported by Arduino-ESP32 but require using Arduino as an ESP-IDF component or rebuilding the static libraries.
+For more information, see the <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/esp-idf_component.html" rel="nofollow">Arduino as an ESP-IDF component documentation</a> or the
+<a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/lib_builder.html" rel="nofollow">Lib Builder documentation</a>, respectively.</p>
+</blockquote>
+<p dir="auto">For more details visit the <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/getting_started.html#supported-soc-s" rel="nofollow">supported chips</a> documentation page.</p>
+<h3 id="user-content-decoding-exceptions" dir="auto">Decoding exceptions</h3>
+<p dir="auto">You can use <a href="https://github.com/me-no-dev/EspExceptionDecoder" rel="nofollow">EspExceptionDecoder</a> to get meaningful call trace.</p>
+<h3 id="user-content-issue-bug-report-template" dir="auto">Issue/Bug report template</h3>
+<p dir="auto">Before reporting an issue, make sure you&#39;ve searched for similar one that was already created. Also make sure to go through all the issues labeled as <a href="https://github.com/espressif/arduino-esp32/issues?q=is%3Aissue+label%3A%22Type%3A+For+reference%22+" rel="nofollow">Type: For reference</a>.</p>
+<p dir="auto">Finally, if you are sure no one else had the issue, follow the <strong>Issue template</strong> or <strong>Feature request template</strong> while reporting any <a href="https://github.com/espressif/arduino-esp32/issues/new/choose" rel="nofollow">new Issue</a>.</p>
+<h3 id="user-content-external-libraries-compilation-test" dir="auto">External libraries compilation test</h3>
+<p dir="auto">We have set-up CI testing for external libraries for ESP32 Arduino core. You can check test results in the file <a href="https://github.com/espressif/arduino-esp32/blob/gh-pages/LIBRARIES_TEST.md" rel="nofollow">LIBRARIES_TEST</a>.
+For more information and how to add your library to the test see <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/external_libraries_test.html" rel="nofollow">external library testing</a> in the documentation.</p>
+<h3 id="user-content-contributing" dir="auto">Contributing</h3>
+<p dir="auto">We welcome contributions to the Arduino ESP32 project!</p>
+<p dir="auto">See <a href="https://docs.espressif.com/projects/arduino-esp32/en/latest/contributing.html" rel="nofollow">contributing</a> in the documentation for more information on how to contribute to the project.</p>
+<blockquote>
+<p dir="auto">We would like to have this repository in a polite and friendly atmosphere, so please be kind and respectful to others. For more details, look at <a href="https://github.com/espressif/arduino-esp32/blob/master/CODE_OF_CONDUCT.md" rel="nofollow">Code of Conduct</a>.</p>
+</blockquote>
+
+			
+		</div>
+	</div>
+</div>
+
+
+
+		
+	</div>
+</div>
+
+
+	
+
+	</div>
+
+	
+
+	<footer class="page-footer" role="group" aria-label="Footer">
+	<div class="left-links" role="contentinfo" aria-label="About this software">
+		
+			<a target="_blank" rel="noopener noreferrer" href="https://forgejo.org">Powered by Forgejo</a>
+		
+		
+			Version:
+			
+				15.0.11
+			
+		
+		
+			Page: <strong>59177ms</strong>
+			Template: <strong>7289ms</strong>
+		
+	</div>
+	<div class="right-links" role="group" aria-label="Links">
+		<div class="ui dropdown upward language">
+			<span class="flex-text-inline"><svg viewBox="0 0 16 16" class="svg octicon-globe" aria-hidden="true" width="14" height="14"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0M5.78 8.75a9.64 9.64 0 0 0 1.363 4.177q.383.64.857 1.215c.245-.296.551-.705.857-1.215A9.64 9.64 0 0 0 10.22 8.75Zm4.44-1.5a9.64 9.64 0 0 0-1.363-4.177c-.307-.51-.612-.919-.857-1.215a10 10 0 0 0-.857 1.215A9.64 9.64 0 0 0 5.78 7.25Zm-5.944 1.5H1.543a6.51 6.51 0 0 0 4.666 5.5q-.184-.271-.352-.552c-.715-1.192-1.437-2.874-1.581-4.948m-2.733-1.5h2.733c.144-2.074.866-3.756 1.58-4.948q.18-.295.353-.552a6.51 6.51 0 0 0-4.666 5.5m10.181 1.5c-.144 2.074-.866 3.756-1.58 4.948q-.18.296-.353.552a6.51 6.51 0 0 0 4.666-5.5Zm2.733-1.5a6.51 6.51 0 0 0-4.666-5.5q.184.272.353.552c.714 1.192 1.436 2.874 1.58 4.948Z"/></svg> English</span>
+			<div class="menu language-menu">
+				
+					<a lang="id-ID" data-url="/?lang=id-ID" class="item ">Bahasa Indonesia</a>
+				
+					<a lang="da" data-url="/?lang=da" class="item ">Dansk</a>
+				
+					<a lang="de-DE" data-url="/?lang=de-DE" class="item ">Deutsch</a>
+				
+					<a lang="en-US" data-url="/?lang=en-US" class="item active selected">English</a>
+				
+					<a lang="es-ES" data-url="/?lang=es-ES" class="item ">Español</a>
+				
+					<a lang="eo" data-url="/?lang=eo" class="item ">Esperanto</a>
+				
+					<a lang="fil" data-url="/?lang=fil" class="item ">Filipino</a>
+				
+					<a lang="fr-FR" data-url="/?lang=fr-FR" class="item ">Français</a>
+				
+					<a lang="it-IT" data-url="/?lang=it-IT" class="item ">Italiano</a>
+				
+					<a lang="lv-LV" data-url="/?lang=lv-LV" class="item ">Latviešu</a>
+				
+					<a lang="hu-HU" data-url="/?lang=hu-HU" class="item ">Magyar nyelv</a>
+				
+					<a lang="nl-NL" data-url="/?lang=nl-NL" class="item ">Nederlands</a>
+				
+					<a lang="nds" data-url="/?lang=nds" class="item ">Plattdüütsch</a>
+				
+					<a lang="pl-PL" data-url="/?lang=pl-PL" class="item ">Polski</a>
+				
+					<a lang="pt-PT" data-url="/?lang=pt-PT" class="item ">Português de Portugal</a>
+				
+					<a lang="pt-BR" data-url="/?lang=pt-BR" class="item ">Português do Brasil</a>
+				
+					<a lang="sl" data-url="/?lang=sl" class="item ">Slovenščina</a>
+				
+					<a lang="fi-FI" data-url="/?lang=fi-FI" class="item ">Suomi</a>
+				
+					<a lang="sv-SE" data-url="/?lang=sv-SE" class="item ">Svenska</a>
+				
+					<a lang="tr-TR" data-url="/?lang=tr-TR" class="item ">Türkçe</a>
+				
+					<a lang="cs-CZ" data-url="/?lang=cs-CZ" class="item ">Čeština</a>
+				
+					<a lang="el-GR" data-url="/?lang=el-GR" class="item ">Ελληνικά</a>
+				
+					<a lang="bg" data-url="/?lang=bg" class="item ">Български</a>
+				
+					<a lang="ru-RU" data-url="/?lang=ru-RU" class="item ">Русский</a>
+				
+					<a lang="uk-UA" data-url="/?lang=uk-UA" class="item ">Українська</a>
+				
+					<a lang="fa-IR" data-url="/?lang=fa-IR" class="item ">فارسی</a>
+				
+					<a lang="ja-JP" data-url="/?lang=ja-JP" class="item ">日本語</a>
+				
+					<a lang="zh-CN" data-url="/?lang=zh-CN" class="item ">简体中文</a>
+				
+					<a lang="zh-TW" data-url="/?lang=zh-TW" class="item ">繁體中文（台灣）</a>
+				
+					<a lang="zh-HK" data-url="/?lang=zh-HK" class="item ">繁體中文（香港）</a>
+				
+					<a lang="ko-KR" data-url="/?lang=ko-KR" class="item ">한국어</a>
+				
+			</div>
+		</div>
+		<a href="/assets/licenses.txt">Licenses</a>
+		<a href="/api/swagger">API</a>
+		
+	</div>
+</footer>
+
+
+	<script src="/assets/js/index.js?v=15.0.11~gitea-1.22.0" onerror="alert('Failed to load asset files from {path}. Please make sure the asset files can be accessed.'.replace('{path}', this.src))"></script>
+
+	
+</body>
+</html>
+
