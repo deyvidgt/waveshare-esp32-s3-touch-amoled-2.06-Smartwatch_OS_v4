@@ -100,6 +100,11 @@ static FontAwareCanvas *displayCanvas = new FontAwareCanvas(
   LCD_WIDTH, LCD_HEIGHT, displayPanel);
 static FontAwareCanvas &lcd = *displayCanvas;
 
+// --- CONFIGURAÇÃO DE MÓDULOS OPCIONAIS (OTIMIZAÇÃO DE ESPAÇO / APPS BAIXÁVEIS) ---
+#define ENABLE_GAMES         0  // 0 = Desativa Jogos (Snake, 2048, Breakout, Tamagotchi, Dice) da ROM principal para economizar flash
+#define ENABLE_ADVANCED_TOOLS 0 // 0 = Desativa Ferramentas Avançadas (EMF Meter, Wi-Fi Sniffer, I2C Scanner, GPIO Manager)
+#define ENABLE_AUDIO_APPS    0  // 0 = Desativa Apps de Áudio/Música pesados (Instrument Tuner, Bleep Mixer, Voice Recorder)
+
 // Estados do Sistema (Firmware Totalmente Integrado com LittleFS, IMU, I2S, Toque CST816T e NTP/BLE)
 enum AppState {
   STATE_WELCOME,

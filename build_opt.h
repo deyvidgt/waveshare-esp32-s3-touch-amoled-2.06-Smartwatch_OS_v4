@@ -1,0 +1,6 @@
+-Os
+-ffunction-sections
+-fdata-sections
+-Wl,--gc-sections
+-fno-exceptions
+-fno-rtti
