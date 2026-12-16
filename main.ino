@@ -62,10 +62,10 @@ void setup() {
   loadSettings();
 
   // Initialize sensors
-  initSensors();
+  initSensorManager();
 
   // Initialize BLE
-  initBLE();
+  initBLEManager();
 
   // Initialize WiFi
   initWiFi();
@@ -81,6 +81,9 @@ void setup() {
 
   // Initialize storage manager
   initStorageManager();
+
+  // Initialize touch router
+  initTouchRouter();
 
   // Load persistent data
   loadTamagotchi();
@@ -104,10 +107,10 @@ void loop() {
   // Handle OTA
   ArduinoOTA.handle();
 
-  // Read touch event
+  // Read and route touch event (includes gesture recognition)
   TouchEvent touchEvent = readTouchEvent();
-  if (touchEvent.valid) {
-    dispatchTouch(touchEvent);
+  if (touchEvent.valid || touchEvent.gesture != TouchGesture::GESTURE_NONE) {
+    routeTouchEvent(touchEvent);
   }
 
   // Update sensors

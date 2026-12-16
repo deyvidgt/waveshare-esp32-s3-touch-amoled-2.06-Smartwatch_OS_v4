@@ -837,3 +837,112 @@ bool verifyFileIntegrity(const String& path, const String& expectedHash) {
   // Not implemented
   return true;
 }
+
+// ============================================================================
+// MISSING LOAD FUNCTIONS (called from main.ino)
+// ============================================================================
+
+void loadTamagotchi() {
+  // Load tamagotchi state from LittleFS
+  String json = loadSetting("tamagotchi", "{}");
+  DynamicJsonDocument doc(512);
+  DeserializationError err = deserializeJson(doc, json);
+  if (!err) {
+    petHunger = doc["hunger"] | 75;
+    petHappiness = doc["happiness"] | 75;
+    petEnergy = doc["energy"] | 80;
+    petCleanliness = doc["cleanliness"] | 80;
+    lastPetUpdate = doc["lastUpdate"] | 0;
+  }
+  Serial.println("[STORAGE] Tamagotchi state loaded");
+}
+
+void saveTamagotchi() {
+  // Save tamagotchi state to LittleFS
+  DynamicJsonDocument doc(512);
+  doc["hunger"] = petHunger;
+  doc["happiness"] = petHappiness;
+  doc["energy"] = petEnergy;
+  doc["cleanliness"] = petCleanliness;
+  doc["lastUpdate"] = lastPetUpdate;
+  String json;
+  serializeJson(doc, json);
+  saveSetting("tamagotchi", json);
+}
+
+void loadNotes() {
+  // Load user notes from LittleFS
+  String json = loadSetting("notes", "[]");
+  DynamicJsonDocument doc(2048);
+  DeserializationError err = deserializeJson(doc, json);
+  if (!err) {
+    JsonArray arr = doc.as<JsonArray>();
+    for (size_t i = 0; i < arr.size() && i < NOTE_COUNT; i++) {
+      userNotes[i] = arr[i].as<String>();
+    }
+  }
+  Serial.println("[STORAGE] Notes loaded");
+}
+
+void saveNotes() {
+  // Save user notes to LittleFS
+  DynamicJsonDocument doc(2048);
+  JsonArray arr = doc.to<JsonArray>();
+  for (int i = 0; i < NOTE_COUNT; i++) {
+    arr.add(userNotes[i]);
+  }
+  String json;
+  serializeJson(doc, json);
+  saveSetting("notes", json);
+}
+
+void loadWallpapers() {
+  // Load custom wallpapers from LittleFS
+  // The built-in wallpapers are already defined in core.cpp
+  // This would scan for custom wallpapers in /wallpapers directory
+  std::vector<String> files;
+  lfsListDir(WALLPAPERS_DIR, files);
+  
+  int customStart = 8; // Built-in wallpapers use indices 0-8
+  for (const String& file : files) {
+    if (file.endsWith(".bin") && customStart < WALLPAPER_COUNT) {
+      String name = file.substring(0, file.lastIndexOf('.'));
+      wallpapers[customStart].name = name;
+      wallpapers[customStart].path = WALLPAPERS_DIR + "/" + file;
+      wallpapers[customStart].previewColor = getDominantColor(wallpapers[customStart].path);
+      wallpapers[customStart].isCustom = true;
+      customStart++;
+    }
+  }
+  Serial.println("[STORAGE] Wallpapers loaded");
+}
+
+void loadAppPackages() {
+  // Already implemented - loads from /apps/packages.json
+  File f = LittleFS.open("/apps/packages.json", "r");
+  if (!f) return;
+  
+  DynamicJsonDocument doc(4096);
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  
+  if (err) return;
+  
+  JsonArray arr = doc.as<JsonArray>();
+  appPackageCount = 0;
+  
+  for (JsonObject obj : arr) {
+    if (appPackageCount >= 20) break;
+    
+    appPackages[appPackageCount].id = obj["id"].as<String>();
+    appPackages[appPackageCount].name = obj["name"].as<String>();
+    appPackages[appPackageCount].description = obj["description"].as<String>();
+    appPackages[appPackageCount].version = obj["version"].as<String>();
+    appPackages[appPackageCount].author = obj["author"].as<String>();
+    appPackages[appPackageCount].entryPoint = obj["entryPoint"].as<String>();
+    appPackages[appPackageCount].size = obj["size"] | 0;
+    appPackages[appPackageCount].installed = obj["installed"] | false;
+    appPackageCount++;
+  }
+  Serial.println("[STORAGE] App packages loaded");
+}

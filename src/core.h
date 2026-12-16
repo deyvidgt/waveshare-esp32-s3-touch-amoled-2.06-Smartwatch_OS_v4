@@ -523,9 +523,17 @@ bool initDisplay();
 bool initI2C();
 bool initPMIC();
 bool initLittleFS();
+bool initSDMMC();
+bool initTouch();
 bool initSensors();
+bool initSensorManager();
 bool initBLE();
+bool initBLEManager();
 bool initWiFi();
 bool initOTA();
+bool initTouchRouter();
+bool initStorageManager();
+bool initPowerManagement();
+void initAllScreens();
 
 #endif // CORE_H

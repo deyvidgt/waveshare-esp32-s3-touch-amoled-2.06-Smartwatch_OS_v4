@@ -200,4 +200,7 @@ void initTouchRouter() {
   gestureRecognizer.reset();
 }
 
+// Touch dispatcher - calls screen-specific handler
+bool dispatchTouch(const TouchEvent& event);
+
 #endif // TOUCH_ROUTER_H

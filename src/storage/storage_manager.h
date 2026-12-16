@@ -175,4 +175,12 @@ String getFileExtension(const String& path);
 bool isValidAppPackage(const String& path);
 bool verifyFileIntegrity(const String& path, const String& expectedHash);
 
+// Missing load/save functions (called from main.ino)
+void loadTamagotchi();
+void saveTamagotchi();
+void loadNotes();
+void saveNotes();
+void loadWallpapers();
+void loadAppPackages();
+
 #endif // STORAGE_MANAGER_H
