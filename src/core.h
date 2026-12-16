@@ -7,7 +7,7 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
-#include <TFT_eSPI.h>
+// #include <TFT_eSPI.h> - Using Arduino_GFX instead
 
 // ============================================================================
 // CONFIGURAÇÕES DE HARDWARE (Waveshare ESP32-S3 Touch AMOLED 2.06 - SKU 31957)
