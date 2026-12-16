@@ -1,0 +1,10 @@
+{
+  "id": "hydration",
+  "name": "Hidratacao",
+  "description": "Monitor de ingestao de agua e lembretes diarios.",
+  "version": "1.0.0",
+  "author": "Smartwatch OS",
+  "entryPoint": "/apps/installed/hydration.bin",
+  "installed": false,
+  "installSize": 5120
+}

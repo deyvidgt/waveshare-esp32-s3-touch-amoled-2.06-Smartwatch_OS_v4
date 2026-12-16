@@ -1,0 +1,10 @@
+{
+  "id": "calculator",
+  "name": "Calculadora",
+  "description": "Calculadora cientifica e basica otimizada para o pulso.",
+  "version": "1.0.0",
+  "author": "Smartwatch OS",
+  "entryPoint": "/apps/installed/calculator.bin",
+  "installed": false,
+  "installSize": 8192
+}

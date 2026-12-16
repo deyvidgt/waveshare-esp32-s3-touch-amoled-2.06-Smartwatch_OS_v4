@@ -1,0 +1,10 @@
+{
+  "id": "pomodoro",
+  "name": "Pomodoro",
+  "description": "Temporizador de foco e intervalos para alta produtividade.",
+  "version": "1.0.0",
+  "author": "Smartwatch OS",
+  "entryPoint": "/apps/installed/pomodoro.bin",
+  "installed": false,
+  "installSize": 6144
+}
