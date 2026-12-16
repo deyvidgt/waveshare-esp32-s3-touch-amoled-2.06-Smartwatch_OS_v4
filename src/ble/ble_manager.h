@@ -2,15 +2,10 @@
 #define BLE_MANAGER_H
 
 #include "../core.h"
-#include <BLE.h>
-#include <server/BLEServer.h>
-#include <gatt/BLECharacteristic.h>
-#include <gatt/BLEDescriptor.h>
-#include <gatt/BLEService.h>
-#include <advertising/BLEAdvertising.h>
-#include <hid/BLEHIDDevice.h>
-#include <BTAddress.h>
-#include <BTStatus.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
 
 // ============================================================================
 // BLE MANAGER - Multiple BLE services for smartwatch
