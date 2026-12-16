@@ -131,7 +131,8 @@ struct PowerStats {
   float avgCurrentMa = 0;
 };
 
-PowerStats powerStats;
+// PowerStats powerStats;
+extern PowerStats powerStats;
 void resetPowerStats();
 void logPowerStats();
 
