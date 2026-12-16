@@ -1,4 +1,5 @@
-#pragma once
+#ifndef BLE_MANAGER_H
+#define BLE_MANAGER_H
 
 #include "../core.h"
 #include <BLE.h>

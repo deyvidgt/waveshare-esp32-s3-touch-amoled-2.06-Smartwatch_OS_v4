@@ -1,4 +1,5 @@
-#pragma once
+#ifndef TOUCH_ROUTER_H
+#define TOUCH_ROUTER_H
 
 #include "../core.h"
 

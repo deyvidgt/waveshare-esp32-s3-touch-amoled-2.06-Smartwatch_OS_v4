@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SENSOR_MANAGER_H
+#define SENSOR_MANAGER_H
 
 #include "../core.h"
 

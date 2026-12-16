@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SCREEN_MANAGER_H
+#define SCREEN_MANAGER_H
 
 #include "../core.h"
 

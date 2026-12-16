@@ -1,4 +1,5 @@
-#pragma once
+#ifndef STORAGE_MANAGER_H
+#define STORAGE_MANAGER_H
 
 #include "../core.h"
 #include <LittleFS.h>

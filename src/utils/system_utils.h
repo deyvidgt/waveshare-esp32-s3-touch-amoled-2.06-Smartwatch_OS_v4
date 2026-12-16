@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SYSTEM_UTILS_H
+#define SYSTEM_UTILS_H
 
 #include "../core.h"
 

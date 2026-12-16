@@ -1,4 +1,5 @@
-#pragma once
+#ifndef POWER_MANAGER_H
+#define POWER_MANAGER_H
 
 #include "../core.h"
 
