@@ -153,12 +153,12 @@ void rgb565To888(uint16_t rgb565, uint8_t& r, uint8_t& g, uint8_t& b) {
 
 uint16_t blendColors(uint16_t fg, uint16_t bg, uint8_t alpha) {
   // Alpha blending: result = fg * alpha/255 + bg * (255-alpha)/255
-  uint8_t fr, fg, fb, br, bg_, bb;
-  rgb565To888(fg, fr, fg, fb);
-  rgb565To888(bg, br, bg_, bb);
+  uint8_t fr, fg_val, fb, br, bg_val, bb;
+  rgb565To888(fg, fr, fg_val, fb);
+  rgb565To888(bg, br, bg_val, bb);
   
   uint8_t r = (fr * alpha + br * (255 - alpha)) >> 8;
-  uint8_t g = (fg * alpha + bg_ * (255 - alpha)) >> 8;
+  uint8_t g = (fg_val * alpha + bg_val * (255 - alpha)) >> 8;
   uint8_t b = (fb * alpha + bb * (255 - alpha)) >> 8;
   
   return rgb565(r, g, b);

@@ -28,30 +28,35 @@
  *
  */
 
+#define XPOWERS_CHIP_AXP2101
 #pragma once
 
-#if defined(XPOWERS_CHIP_AXP192)
+#if defined(XPOWERS_CHIP_AXP192) && __has_include("XPowersAXP192.tpp")
 #include "XPowersAXP192.tpp"
 typedef XPowersAXP192 XPowersPMU;
-#elif defined(XPOWERS_CHIP_AXP202)
+#elif defined(XPOWERS_CHIP_AXP202) && __has_include("XPowersAXP202.tpp")
 #include "XPowersAXP202.tpp"
 typedef XPowersAXP202 XPowersPMU;
-#elif defined(XPOWERS_CHIP_AXP2101)
+#elif defined(XPOWERS_CHIP_AXP2101) && __has_include("XPowersAXP2101.tpp")
 #include "XPowersAXP2101.tpp"
 typedef XPowersAXP2101 XPowersPMU;
-#elif defined(XPOWERS_CHIP_SY6970)
+#elif defined(XPOWERS_CHIP_SY6970) && __has_include("PowersSY6970.tpp")
 #include "PowersSY6970.tpp"
 typedef PowersSY6970 XPowersPPM;
-#elif defined(XPOWERS_CHIP_BQ25896)
+#elif defined(XPOWERS_CHIP_BQ25896) && __has_include("PowersBQ25896.tpp")
 #include "PowersBQ25896.tpp"
 typedef PowersBQ25896 XPowersPPM;
 #else
-#include "XPowersAXP192.tpp"
-#include "XPowersAXP202.tpp"
+#if __has_include("XPowersAXP2101.tpp")
 #include "XPowersAXP2101.tpp"
-#include "PowersSY6970.tpp"
+typedef XPowersAXP2101 XPowersPMU;
+#endif
 #endif
 
+#if __has_include("PowerDeliveryHUSB238.hpp")
 #include "PowerDeliveryHUSB238.hpp"
+#endif
 
+#if __has_include("XPowersLib_Version.h")
 #include "XPowersLib_Version.h"
+#endif
