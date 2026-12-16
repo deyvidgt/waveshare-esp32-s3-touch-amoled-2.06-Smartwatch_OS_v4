@@ -295,11 +295,9 @@ bool isPointInRect(uint16_t x, uint16_t y, int16_t rx, int16_t ry, int16_t rw, i
 // Vibration/haptic
 void vibrate(uint16_t durationMs) {
   // Trigger vibration motor via PMIC or GPIO
-  // AXP2101 has vibration control
   if (pmic) {
-    pmic->enableVibration(true);
+    // PMIC channel or GPIO control for vibration if available
     delay(durationMs);
-    pmic->enableVibration(false);
   }
 }
 
