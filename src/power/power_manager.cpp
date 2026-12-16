@@ -190,7 +190,7 @@ void enterLightSleep() {
   if (powerConfig.wakeOnAccel && airMouseSensorReady) {
     // Configure QMI8658 interrupt for motion detection
     imu->enableMotionInterrupt();
-    gpio_wakeup_enable((gpio_num_t)IMU_INT_PIN, GPIO_INTR_HIGH_LEVEL);
+    gpio_wakeup_enable((gpio_num_t)IMU_INT, GPIO_INTR_HIGH_LEVEL);
     esp_sleep_enable_gpio_wakeup();
   }
   
@@ -389,15 +389,13 @@ void screenOn() {
   if (screenIsOff) {
     screenIsOff = false;
     applyScreenBrightness();
-    if (gfx) gfx->displayOn();
+    if (gfx) gfx->setBrightness(screenBrightness);
   }
 }
 
 void screenOff() {
   if (!screenIsOff) {
     screenIsOff = true;
-    if (gfx) gfx->displayOff();
-    // Or set brightness to 0
     if (gfx) gfx->setBrightness(0);
   }
 }
@@ -438,7 +436,6 @@ void sleepPeripherals() {
   
   // Disable display
   if (gfx) {
-    gfx->displayOff();
     gfx->setBrightness(0);
   }
   
@@ -460,7 +457,6 @@ void wakePeripherals() {
   
   // Wake display
   if (gfx) {
-    gfx->displayOn();
     gfx->setBrightness(powerConfig.brightnessActive);
   }
   

@@ -102,7 +102,7 @@ static FontAwareCanvas &lcd = *displayCanvas;
 
 // --- MODO DE DIAGNÓSTICO DE HARDWARE ---
 // Ative para executar a sequência completa de testes no boot (Serial 115200 baud).
-#define ENABLE_HARDWARE_DIAGNOSTIC 1
+#define ENABLE_HARDWARE_DIAGNOSTIC 0
 
 void runHardwareDiagnostic() {
   Serial.println("==================================================");
@@ -119,14 +119,14 @@ void runHardwareDiagnostic() {
     Serial.printf("[DIAG] [FALHA] AXP2101 nao respondeu no endereco 0x34 (Codigo de erro: %d).\n", errorAxp);
   }
 
-  // 2. Verificar comunicação com CST816T (Endereço padrão Touch: 0x15)
-  Serial.println("[DIAG] 2. Verificando comunicacao com CST816T (0x15)...");
-  Wire.beginTransmission(0x15);
+  // 2. Verificar comunicação com o touch FT3168 (endereço 0x38 nesta placa)
+  Serial.println("[DIAG] 2. Verificando comunicacao com FT3168 (0x38)...");
+  Wire.beginTransmission(0x38);
   byte errorTouch = Wire.endTransmission();
   if (errorTouch == 0) {
-    Serial.println("[DIAG] [SUCESSO] CST816T respondeu corretamente no endereco 0x15.");
+    Serial.println("[DIAG] [SUCESSO] FT3168 respondeu corretamente no endereco 0x38.");
   } else {
-    Serial.printf("[DIAG] [FALHA] CST816T nao respondeu no endereco 0x15 (Codigo de erro: %d).\n", errorTouch);
+    Serial.printf("[DIAG] [FALHA] FT3168 nao respondeu no endereco 0x38 (Codigo de erro: %d).\n", errorTouch);
   }
 
   // 7. Verificar inicialização do sensor QMI8658 (Endereço padrão IMU: 0x6B ou 0x6A)
@@ -504,6 +504,8 @@ uint16_t appearanceAccentColor() {
 void checkForFirmwareUpdate();
 void installFirmwareUpdate();
 void handleTouchCST816T();
+void initTouchFT3168();
+void dispatchTouchEvent(uint16_t touchX, uint16_t touchY, uint8_t gesture);
 // Adicione estes protótipos junto aos demais no topo:
 void drawWelcomeScreen();
 void drawControlCenter();
@@ -1257,6 +1259,16 @@ void finishAppDownload() {
   needsRedraw = true;
 }
 
+// Percentual de bateria lido do AXP2101 (I2C 0x34, registro 0xA4). -1 = indisponivel.
+int readBatteryPercent() {
+  Wire.beginTransmission(0x34);
+  Wire.write(0xA4);
+  if (Wire.endTransmission(false) != 0) return -1;
+  if (Wire.requestFrom(0x34, 1) < 1) return -1;
+  int value = Wire.read();
+  return (value >= 0 && value <= 100) ? value : -1;
+}
+
 void setScreen(AppState nextScreen) {
   if (nextScreen != currentScreen) {
     previousScreen = currentScreen;
@@ -1937,11 +1949,11 @@ void setup() {
 
   Serial.println("[POWER] Inicializacao do gerenciamento de energia.");
   // AXP2101 / PMIC rails initialization (if present on board I2C bus)
-  Wire.begin(IIC_SDA, IIC_SCL);
-  delay(50);
-
   Serial.println("[I2C] Inicializacao do barramento.");
   i2cBusReady = Wire.begin(IIC_SDA, IIC_SCL);
+  Wire.setClock(400000);
+  Wire.setTimeOut(30);  // evita travar o loop se um periferico I2C nao responder
+  delay(50);
   if (i2cBusReady) {
     Serial.println("[I2C] Barramento I2C inicializado com sucesso.");
   } else {
@@ -1950,7 +1962,7 @@ void setup() {
 
   preferences.begin("smartwatch", false);
 
-  // Executa o Modo de Diagnóstico se ativado por configuração (#define ENABLE_HARDWARE_DIAGNOSTIC 1)
+  // Executa o Modo de Diagnóstico se ativado por configuração (#define ENABLE_HARDWARE_DIAGNOSTIC 0)
 #if ENABLE_HARDWARE_DIAGNOSTIC
   runHardwareDiagnostic();
 #endif
@@ -2025,8 +2037,7 @@ void setup() {
 #endif
 
   Serial.println("[TOUCH] Inicializacao do touch.");
-  // Touch CST816T is connected via I2C bus (IIC_SDA, IIC_SCL)
-  // Initialized automatically or via touch driver calls.
+  initTouchFT3168();
 
   // Inicialização do Sistema de Arquivos Interno (LittleFS) para Galeria e Mídia
   if (!LittleFS.begin(true)) {
@@ -2043,12 +2054,6 @@ void setup() {
   }
 
   // Inicialização do barramento I2C para Sensores (IMU / Acelerômetro / Toque CST816T)
-  i2cBusReady = Wire.begin(IIC_SDA, IIC_SCL);
-  if (i2cBusReady) {
-    Serial.println("Barramento I2C inicializado para sensores e toque.");
-  } else {
-    Serial.println("Falha ao inicializar o barramento I2C.");
-  }
   airMouseSensorReady = initializeAirMouseSensor();
   max30102Ready = initializeMax30102();
   gpsLine.reserve(96);
@@ -2172,14 +2177,14 @@ void drawStatusBar() {
 
     // Hora atual simulada ou via NTP
     struct tm timeinfo;
-    if (getLocalTime(&timeinfo)) {
+    if (getLocalTime(&timeinfo, 0)) {
       char timeStr[10];
       strftime(timeStr, sizeof(timeStr), "%H:%M", &timeinfo);
       lcd.setCursor(20, 10);
       lcd.println(timeStr);
     } else {
       lcd.setCursor(20, 10);
-      lcd.println("12:00");
+      lcd.println("--:--");
     }
 
     // Indicador de Conexão Wi-Fi / BT
@@ -2188,9 +2193,15 @@ void drawStatusBar() {
     lcd.println(WiFi.status() == WL_CONNECTED ? "Wi-Fi" : "Offline");
 
     // Bateria e Autonomia estimada
-    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
-    lcd.setCursor(330, 10);
-    lcd.println("78% (4d)");
+    int statusBattery = readBatteryPercent();
+    lcd.setTextColor(statusBattery >= 0 && statusBattery <= 15 ? TFT_RED : TFT_GREEN, TFT_BLACK);
+    lcd.setCursor(340, 10);
+    if (statusBattery >= 0) {
+      lcd.print(statusBattery);
+      lcd.println("%");
+    } else {
+      lcd.println("--%");
+    }
   }
 
   void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color) {
@@ -3278,7 +3289,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     timeinfo.tm_hour = 12;
     char timeStr[10] = "12:00";
     char dateStr[24] = "SEG 10 DEZ";
-    if (getLocalTime(&timeinfo)) {
+    if (getLocalTime(&timeinfo, 0)) {
       strftime(timeStr, sizeof(timeStr), "%H:%M", &timeinfo);
       strftime(dateStr, sizeof(dateStr), "%a %d %b", &timeinfo);
     }
@@ -3509,7 +3520,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.fillScreen(TFT_BLACK);
     struct tm timeinfo;
     char timeStr[10] = "12:00";
-    if (getLocalTime(&timeinfo)) {
+    if (getLocalTime(&timeinfo, 0)) {
       strftime(timeStr, sizeof(timeStr), "%H:%M", &timeinfo);
     }
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
@@ -8102,21 +8113,44 @@ void drawNotesEditor() {
   }
 
   // Driver do Touch Capacitivo CST816T / FT3168 via I2C (SDA=15, SCL=14) com suporte a Gestos/Toque nas Bolinhas
-  void handleTouchCST816T() {
-    Wire.beginTransmission(0x15);  // Endereço I2C padrão do CST816T
-    Wire.write(0x02);              // Registro de status de toque
-    if (Wire.endTransmission(false) == 0 && Wire.requestFrom(0x15, 7) >= 7) {
-      uint8_t gesture = Wire.read();  // Gesto (Swipe Up, Down, Left, Right)
-      uint8_t points = Wire.read();   // Número de pontos
-      if (points > 0) {
-        uint8_t xH = Wire.read();
-        uint8_t xL = Wire.read();
-        uint8_t yH = Wire.read();
-        uint8_t yL = Wire.read();
-        uint16_t touchX = ((xH & 0x0F) << 8) | xL;
-        uint16_t touchY = ((yH & 0x0F) << 8) | yL;
-
+  // Despacha um evento de toque ja interpretado (toque simples ou gesto).
+  // gesture: 0x00 = toque, 0x01 = deslizar p/ baixo, 0x02 = deslizar p/ direita,
+  //          0x03 = deslizar p/ esquerda, 0x04 = deslizar p/ cima.
+  void dispatchTouchEvent(uint16_t touchX, uint16_t touchY, uint8_t gesture) {
+    {
+      {
         lastActivityTime = millis();  // Acorda a tela e renova timeout
+
+        // Gestos: nao devem acionar botoes sob o ponto onde o dedo iniciou.
+        if (gesture != 0x00 && !screenIsOff) {
+          if (currentScreen == STATE_WELCOME || currentScreen == STATE_NOTE_EDITOR) {
+            return;  // teclado: deslizes sao ignorados
+          }
+          if (currentScreen == STATE_WATCH_FACE) {
+            // Mostrador: deslizar p/ baixo = Central de Controle; demais deslizes = Menu.
+            setScreen(gesture == 0x01 ? STATE_CONTROL_CENTER : STATE_MENU);
+            return;
+          }
+          if (currentScreen == STATE_MENU && (gesture == 0x02 || gesture == 0x03)) {
+            // Menu: deslizar p/ esquerda = proxima pagina, p/ direita = anterior.
+            if (gesture == 0x03) {
+              menuPage = menuPage < MENU_PAGE_COUNT - 1 ? menuPage + 1 : 0;
+              menuPageAnimationDirection = -1;
+            } else {
+              menuPage = menuPage > 0 ? menuPage - 1 : MENU_PAGE_COUNT - 1;
+              menuPageAnimationDirection = 1;
+            }
+            menuPageAnimationUntil = millis() + 240;
+            needsRedraw = true;
+            lastTouchDebounce = millis();
+            return;
+          }
+          if (gesture == 0x03 || gesture == 0x04) return;  // sem uso nas demais telas
+          // 0x02 (direita) = voltar, 0x01 (baixo) = Central de Controle:
+          // usa coordenadas neutras que ja significam isso em todas as telas.
+          if (gesture == 0x02) { touchX = LCD_WIDTH / 2; touchY = 485; }
+          else { touchX = LCD_WIDTH / 2; touchY = 10; }
+        }
 
         if (screenIsOff) {
           screenIsOff = false;
@@ -8763,6 +8797,13 @@ void drawNotesEditor() {
           return;
         }
 
+        // Toque simples no mostrador abre o Menu (antes nao havia rota de entrada).
+        if (currentScreen == STATE_WATCH_FACE && gesture == 0x00) {
+          if (touchY < 50) setScreen(STATE_CONTROL_CENTER);
+          else setScreen(STATE_MENU);
+          return;
+        }
+
         // Se houver gesto de deslizar para baixo (Swipe Down - Gesto 0x01 ou 0x10 dependendo do firmware do chip) ou toque superior, abre Central de Controle
         if (gesture == 0x01 || touchY < 50) {
           setScreen(STATE_CONTROL_CENTER);
@@ -8771,15 +8812,6 @@ void drawNotesEditor() {
 
         // Navegacao principal pelas paginas do menu
         if (currentScreen == STATE_MENU) {
-          if (gesture == 0x02) {
-            menuPage = menuPage < MENU_PAGE_COUNT - 1 ? menuPage + 1 : 0;
-            menuPageAnimationDirection = -1;
-            menuPageAnimationUntil = millis() + 240;
-            needsRedraw = true;
-            lastTouchDebounce = millis();
-            return;
-          }
-
           if (touchY >= 451 && touchY <= 490 && touchX < 100) {
             menuPage = menuPage > 0 ? menuPage - 1 : 0;
             menuPageAnimationDirection = 1;
@@ -8942,6 +8974,133 @@ void drawNotesEditor() {
     }
   }
 
+  // ---------------------------------------------------------------
+  // Driver do touch FT3168 (Waveshare ESP32-S3-Touch-AMOLED-2.06)
+  // I2C 0x38 (SDA=15, SCL=14), INT=GPIO38, RESET=GPIO9.
+  // Registros: 0x02 = numero de toques, 0x03..0x06 = X/Y do ponto 1.
+  // O chip nao entrega gestos confiaveis, entao o swipe e detectado por software.
+  // ---------------------------------------------------------------
+  static constexpr uint8_t TOUCH_I2C_ADDR = 0x38;
+  static constexpr int TOUCH_RESET_PIN = 9;
+  static constexpr int SWIPE_MIN_DISTANCE = 70;
+  static constexpr unsigned long TOUCH_POLL_MS = 10;
+  static constexpr unsigned long TOUCH_HOLD_REPEAT_MS = 120;
+
+  static bool touchPresent = false;
+  static bool touchActive = false;
+  static bool touchSwallow = false;  // toque que apenas acordou a tela
+  static uint16_t touchStartX = 0, touchStartY = 0;
+  static uint16_t touchLastX = 0, touchLastY = 0;
+  static unsigned long touchLastPoll = 0;
+  static unsigned long touchLastRepeat = 0;
+  static uint8_t touchFailCount = 0;
+
+  void initTouchFT3168() {
+    pinMode(TOUCH_RESET_PIN, OUTPUT);
+    digitalWrite(TOUCH_RESET_PIN, LOW);
+    delay(10);
+    digitalWrite(TOUCH_RESET_PIN, HIGH);
+    delay(50);
+    Wire.beginTransmission(TOUCH_I2C_ADDR);
+    touchPresent = (Wire.endTransmission() == 0);
+    Serial.println(touchPresent
+      ? "[TOUCH] FT3168 detectado em 0x38."
+      : "[TOUCH] FT3168 NAO respondeu em 0x38.");
+  }
+
+  // Le o toque atual. Retorna true se a leitura I2C funcionou.
+  static bool readTouchFT3168(bool &pressed, uint16_t &x, uint16_t &y) {
+    Wire.beginTransmission(TOUCH_I2C_ADDR);
+    Wire.write(0x02);
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom(static_cast<int>(TOUCH_I2C_ADDR), 5) < 5) return false;
+    uint8_t points = Wire.read() & 0x0F;
+    uint8_t xH = Wire.read();
+    uint8_t xL = Wire.read();
+    uint8_t yH = Wire.read();
+    uint8_t yL = Wire.read();
+    pressed = points > 0 && points < 6;
+    if (pressed) {
+      x = (static_cast<uint16_t>(xH & 0x0F) << 8) | xL;
+      y = (static_cast<uint16_t>(yH & 0x0F) << 8) | yL;
+      if (x >= LCD_WIDTH) x = LCD_WIDTH - 1;
+      if (y >= LCD_HEIGHT) y = LCD_HEIGHT - 1;
+    }
+    return true;
+  }
+
+  void handleTouchCST816T() {
+    if (!touchPresent) return;
+    unsigned long now = millis();
+    if (now - touchLastPoll < TOUCH_POLL_MS) return;
+    touchLastPoll = now;
+
+    bool pressed = false;
+    uint16_t x = touchLastX, y = touchLastY;
+    if (!readTouchFT3168(pressed, x, y)) {
+      // Falhas I2C isoladas nao devem travar um toque em andamento.
+      if (touchFailCount < 255) ++touchFailCount;
+      if (touchFailCount > 25 && touchActive) touchActive = false;
+      return;
+    }
+    touchFailCount = 0;
+
+    if (pressed) {
+      touchLastX = x;
+      touchLastY = y;
+      lastActivityTime = now;
+      if (!touchActive) {
+        touchActive = true;
+        touchStartX = x;
+        touchStartY = y;
+        touchLastRepeat = now;
+        if (screenIsOff) {
+          // O primeiro toque so acorda a tela e nao aciona nada.
+          screenIsOff = false;
+          applyScreenBrightness();
+          setScreen(previousScreen == STATE_AOD ? STATE_WATCH_FACE : previousScreen);
+          touchSwallow = true;
+          return;
+        }
+        touchSwallow = false;
+        // Jogos de acao respondem imediatamente ao toque inicial.
+        if (currentScreen == STATE_BREAKOUT || currentScreen == STATE_SNAKE) {
+          dispatchTouchEvent(x, y, 0x00);
+        }
+      } else if (!touchSwallow &&
+                 (currentScreen == STATE_BREAKOUT || currentScreen == STATE_SNAKE) &&
+                 now - touchLastRepeat >= TOUCH_HOLD_REPEAT_MS) {
+        // Segurar o dedo repete o comando (raquete do Breakout).
+        touchLastRepeat = now;
+        dispatchTouchEvent(x, y, 0x00);
+      }
+      return;
+    }
+
+    if (!touchActive) return;
+    touchActive = false;  // dedo levantado: interpreta toque ou gesto
+    if (touchSwallow) {
+      touchSwallow = false;
+      return;
+    }
+    if (currentScreen == STATE_BREAKOUT || currentScreen == STATE_SNAKE) {
+      // Sem swipe nos jogos de acao, exceto para sair com deslize p/ direita.
+      if (touchLastX > touchStartX && touchLastX - touchStartX > 140) {
+        dispatchTouchEvent(touchStartX, touchStartY, 0x02);
+      }
+      return;
+    }
+
+    int dx = static_cast<int>(touchLastX) - static_cast<int>(touchStartX);
+    int dy = static_cast<int>(touchLastY) - static_cast<int>(touchStartY);
+    uint8_t gesture = 0x00;
+    if (abs(dx) >= SWIPE_MIN_DISTANCE || abs(dy) >= SWIPE_MIN_DISTANCE) {
+      if (abs(dx) >= abs(dy)) gesture = dx > 0 ? 0x02 : 0x03;
+      else gesture = dy > 0 ? 0x01 : 0x04;
+    }
+    dispatchTouchEvent(touchStartX, touchStartY, gesture);
+  }
+
   void drawControlCenter() {
     lcd.fillScreen(TFT_BLACK);
     // Painel estilo vidro fumê / cinza escuro
@@ -8977,12 +9136,24 @@ void drawNotesEditor() {
     lcd.println("Flashlight");
 
     // Bateria e Autonomia
+    int batteryPercent = readBatteryPercent();
     lcd.drawRect(50, 310, 310, 50, TFT_WHITE);
-    lcd.fillRect(55, 315, 230, 40, TFT_GREEN);
-    lcd.setTextColor(TFT_BLACK, TFT_GREEN);
-    lcd.setTextSize(1);
-    lcd.setCursor(120, 330);
-    lcd.println("Bateria: 78% (~4 Dias)");
+    if (batteryPercent >= 0) {
+      int fillWidth = (300 * batteryPercent) / 100;
+      uint16_t batteryColor = batteryPercent <= 15 ? TFT_RED : TFT_GREEN;
+      lcd.fillRect(55, 315, fillWidth, 40, batteryColor);
+      lcd.setTextColor(TFT_WHITE, 0x18E3);
+      lcd.setTextSize(1);
+      lcd.setCursor(150, 330);
+      lcd.print("Bateria: ");
+      lcd.print(batteryPercent);
+      lcd.println("%");
+    } else {
+      lcd.setTextColor(TFT_WHITE, 0x18E3);
+      lcd.setTextSize(1);
+      lcd.setCursor(130, 330);
+      lcd.println("Bateria indisponivel");
+    }
 
     lcd.setTextColor(TFT_LIGHTGREY, 0x18E3);
     lcd.setCursor(115, 400);

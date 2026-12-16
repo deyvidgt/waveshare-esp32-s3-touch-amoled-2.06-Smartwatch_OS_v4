@@ -41,6 +41,7 @@ bool initSensorManager() {
   max30102Ready = initMAX30102();
   
   // GPS
+  gpsSerial.begin(9600, SERIAL_8N1, GPS_RX, GPS_TX);
   gpsServiceStarted = true;
   Serial.println("[SENSORS] GPS UART ready");
   
@@ -286,6 +287,8 @@ void parseNMEA(char c) {
   if (c == '$') {
     nmeaBuffer = "";
     nmeaField = 0;
+    // Clear fields for new sentence
+    for (int i = 0; i < 15; i++) nmeaFields[i] = "";
     return;
   }
   

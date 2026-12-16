@@ -55,6 +55,9 @@ FT3168Touch touchController;
 // TF Card
 bool sdmmcReady = false;
 
+// GPS Serial
+HardwareSerial gpsSerial(1);  // UART1 for GPS
+
 // ============================================================================
 // DEFINIÇÕES DE VARIÁVEIS GLOBAIS
 // ============================================================================
@@ -245,6 +248,10 @@ float airMouseSensitivity = 2.0f;
 uint8_t airMouseButtons = 0;
 uint32_t airMouseLastSampleMillis = 0;
 uint32_t airMouseClickReleaseAt = 0;
+
+// Appearance settings
+uint8_t appearanceColorIndex = 0;
+uint8_t watchFaceStyle = 0;
 
 // Fonts
 bool fontLoaded[FONT_OPTION_COUNT] = {false};

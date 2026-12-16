@@ -31,7 +31,7 @@
 #define TOUCH_SCL  14
 #define TOUCH_ADDR 0x38  // FT3168 I2C address
 #define TOUCH_RST  9     // Touch reset pin
-#define TOUCH_INT  10    // Touch interrupt pin (if available)
+#define TOUCH_INT  38    // Touch interrupt pin (TP_INT on Waveshare ESP32-S3 Touch AMOLED 2.06)
 
 // I2C Bus (shared: Touch, IMU, RTC, PMIC, Audio)
 #define IIC_SDA    15
@@ -47,6 +47,9 @@
 // GPS UART
 #define GPS_RX     44
 #define GPS_TX     43
+
+// GPS Serial
+extern HardwareSerial gpsSerial;
 
 // TF Card SDMMC
 #define SDMMC_CS   17
@@ -66,6 +69,7 @@
 
 // IMU QMI8658
 #define IMU_ADDR   0x6B
+#define IMU_INT    39    // IMU interrupt pin (if available on this board)
 
 // Battery
 #define BATT_ADC_PIN 1  // ADC pin for battery voltage (if available)
@@ -480,6 +484,10 @@ extern float airMouseSensitivity;
 extern uint8_t airMouseButtons;
 extern uint32_t airMouseLastSampleMillis;
 extern uint32_t airMouseClickReleaseAt;
+
+// Appearance settings
+extern uint8_t appearanceColorIndex;
+extern uint8_t watchFaceStyle;
 
 // Fonts
 extern bool fontLoaded[FONT_OPTION_COUNT];
