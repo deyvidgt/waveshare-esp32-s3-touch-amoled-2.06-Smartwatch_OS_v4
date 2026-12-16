@@ -1,5 +1,5 @@
 // Touch handlers for all screens
-#include "screen_manager.h"
+#include "../screens/screen_manager.h"
 #include "../core.h"
 #include "../utils/system_utils.h"
 #include "../sensors/sensor_manager.h"
@@ -306,35 +306,48 @@ bool handlePowerSavingTouch(const TouchEvent& event) {
 
 bool handleAppearanceTouch(const TouchEvent& event) {
   if (event.gesture == TouchGesture::GESTURE_TAP) {
-    // Accent color selector
-    if (event.y > 60 && event.y < 180) {
-      int idx = event.x / (LCD_WIDTH / APPEARANCE_COLOR_COUNT);
+    // Accent color selector (y: 80 to 140, x: 20 to 390)
+    if (event.y > 80 && event.y < 140) {
+      int idx = (event.x - 20) / 45;
       if (idx >= 0 && idx < APPEARANCE_COLOR_COUNT) {
-        selectedAccentIndex = idx;
+        appearanceColorIndex = idx;
         saveSettings();
         requestRedraw();
         return true;
       }
     }
-    // Font selector
-    if (event.y > 200 && event.y < 300) {
-      int idx = event.x / (LCD_WIDTH / FONT_OPTION_COUNT);
-      if (idx >= 0 && idx < FONT_OPTION_COUNT) {
-        selectedFontIndex = idx;
+    // Watch face style buttons (< / >)
+    if (event.y > 200 && event.y < 270) {
+      if (event.x >= 20 && event.x <= 110) {
+        watchFaceStyle = (watchFaceStyle > 0) ? (watchFaceStyle - 1) : (WATCH_FACE_STYLE_COUNT - 1);
+        saveSettings();
+        requestRedraw();
+        return true;
+      } else if (event.x >= 290 && event.x <= 380) {
+        watchFaceStyle = (watchFaceStyle + 1) % WATCH_FACE_STYLE_COUNT;
         saveSettings();
         requestRedraw();
         return true;
       }
     }
-    // Watch face style
-    if (event.y > 320 && event.y < 420) {
-      int idx = event.x / (LCD_WIDTH / WATCH_FACE_STYLE_COUNT);
-      if (idx >= 0 && idx < WATCH_FACE_STYLE_COUNT) {
-        watchFaceStyle = idx;
-        saveSettings();
-        requestRedraw();
-        return true;
-      }
+    // Wallpaper selector tap
+    if (event.y >= 270 && event.y < 310) {
+      wallpaperIndex = (wallpaperIndex + 1) % WALLPAPER_COUNT;
+      saveSettings();
+      requestRedraw();
+      return true;
+    }
+    // Font selector tap
+    if (event.y >= 310 && event.y < 360) {
+      selectedFontIndex = (selectedFontIndex + 1) % FONT_OPTION_COUNT;
+      saveSettings();
+      requestRedraw();
+      return true;
+    }
+    // Back button
+    if (event.y >= 430 && event.x >= 20 && event.x <= 140) {
+      setScreen(AppState::STATE_SETTINGS);
+      return true;
     }
   }
   if (event.gesture == TouchGesture::GESTURE_SWIPE_DOWN) {

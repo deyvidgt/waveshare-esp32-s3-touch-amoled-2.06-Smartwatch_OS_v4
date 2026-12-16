@@ -35,7 +35,7 @@
 #endif /*ARDUINO*/
 
 #include "XPowersCommon.tpp"
-#include "REG/AXP2101Constants.h"
+#include <REG/AXP2101Constants.h>
 #include "XPowersLibInterface.hpp"
 
 typedef enum {
