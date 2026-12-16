@@ -411,7 +411,7 @@ void loadSettings() {
 
 // Battery
 void updateBatteryStatus() {
-  if (pmic) {
+  if (pmic && axp2101Ready) {
     batteryLevel = pmic->getBatteryPercent();
     batteryCharging = pmic->isCharging();
     
@@ -419,6 +419,14 @@ void updateBatteryStatus() {
     float vbat = pmic->getBatteryVoltage() / 1000.0f; // mV to V
     float ibat = pmic->getBatteryCurrent() / 1000.0f; // mA to A
     float temp = pmic->getTemperature() / 1000.0f;    // m°C to °C
+    
+    // Update batteryData struct for power manager
+    batteryData.level = batteryLevel;
+    batteryData.charging = batteryCharging;
+    batteryData.voltage = vbat;
+    batteryData.current = ibat;
+    batteryData.temperature = temp;
+    batteryData.lastUpdate = millis();
     
     // Log occasionally
     static uint32_t lastLog = 0;

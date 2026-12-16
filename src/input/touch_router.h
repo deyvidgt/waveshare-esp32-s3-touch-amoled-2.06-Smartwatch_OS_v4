@@ -134,71 +134,18 @@ private:
   }
 };
 
-// Global gesture recognizer
-GestureRecognizer gestureRecognizer;
+// Global gesture recognizer instance (defined in touch_router.cpp)
+extern GestureRecognizer gestureRecognizer;
 
 // ============================================================================
-// TOUCH ROUTER FUNCTIONS
+// TOUCH ROUTER FUNCTIONS (declarations)
 // ============================================================================
 
 // Process touch event through gesture recognizer and route to screen handler
-bool routeTouchEvent(const TouchEvent& rawEvent) {
-  // Process through gesture recognizer
-  TouchGesture recognizedGesture = gestureRecognizer.process(rawEvent);
-  
-  // Create enhanced event with recognized gesture
-  TouchEvent event = rawEvent;
-  if (recognizedGesture != TouchGesture::GESTURE_NONE) {
-    event.gesture = recognizedGesture;
-  }
-  
-  // Check for swipe on release
-  if (!rawEvent.valid && gestureRecognizer.checkSwipeRelease() != TouchGesture::GESTURE_NONE) {
-    event.valid = true;
-    event.gesture = gestureRecognizer.checkSwipeRelease();
-    event.x = gestureRecognizer.lastPoint.x;
-    event.y = gestureRecognizer.lastPoint.y;
-  }
-  
-  // Global gestures (work on any screen)
-  if (event.valid && event.gesture != TouchGesture::GESTURE_NONE) {
-    // Global swipe down -> Control Center (from Watch Face or Menu)
-    if (event.gesture == TouchGesture::GESTURE_SWIPE_DOWN && 
-        (currentScreen == AppState::STATE_WATCH_FACE || currentScreen == AppState::STATE_MENU)) {
-      setScreen(AppState::STATE_CONTROL_CENTER);
-      return true;
-    }
-    
-    // Global swipe up -> Watch Face (from Control Center)
-    if (event.gesture == TouchGesture::GESTURE_SWIPE_UP && 
-        currentScreen == AppState::STATE_CONTROL_CENTER) {
-      setScreen(AppState::STATE_WATCH_FACE);
-      return true;
-    }
-    
-    // Global swipe left/right -> Menu page navigation
-    if ((event.gesture == TouchGesture::GESTURE_SWIPE_LEFT || event.gesture == TouchGesture::GESTURE_SWIPE_RIGHT) &&
-        currentScreen == AppState::STATE_MENU) {
-      // Handled by menu touch handler
-    }
-  }
-  
-  // Wake screen if off
-  if (screenIsOff && event.valid) {
-    screenIsOff = false;
-    applyScreenBrightness();
-    setScreen(previousScreen == AppState::STATE_AOD ? AppState::STATE_WATCH_FACE : previousScreen);
-    return true;
-  }
-  
-  // Route to screen-specific handler
-  return dispatchTouch(event);
-}
+bool routeTouchEvent(const TouchEvent& rawEvent);
 
 // Initialize touch router
-void initTouchRouter() {
-  gestureRecognizer.reset();
-}
+void initTouchRouter();
 
 // Touch dispatcher - calls screen-specific handler
 bool dispatchTouch(const TouchEvent& event);
