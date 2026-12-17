@@ -104,94 +104,6 @@ static FontAwareCanvas &lcd = *displayCanvas;
 // Ative para executar a sequência completa de testes no boot (Serial 115200 baud).
 #define ENABLE_HARDWARE_DIAGNOSTIC 0
 
-void runHardwareDiagnostic() {
-  Serial.println("==================================================");
-  Serial.println("[DIAG] Iniciando Modo de Diagnostico de Hardware...");
-  Serial.println("==================================================");
-
-  // 1. Verificar comunicação I2C com AXP2101 (Endereço padrão AXP2101: 0x34)
-  Serial.println("[DIAG] 1. Verificando comunicacao I2C com AXP2101 (0x34)...");
-  Wire.beginTransmission(0x34);
-  byte errorAxp = Wire.endTransmission();
-  if (errorAxp == 0) {
-    Serial.println("[DIAG] [SUCESSO] AXP2101 respondeu corretamente no endereco 0x34.");
-  } else {
-    Serial.printf("[DIAG] [FALHA] AXP2101 nao respondeu no endereco 0x34 (Codigo de erro: %d).\n", errorAxp);
-  }
-
-  // 2. Verificar comunicação com o touch FT3168 (endereço 0x38 nesta placa)
-  Serial.println("[DIAG] 2. Verificando comunicacao com FT3168 (0x38)...");
-  Wire.beginTransmission(0x38);
-  byte errorTouch = Wire.endTransmission();
-  if (errorTouch == 0) {
-    Serial.println("[DIAG] [SUCESSO] FT3168 respondeu corretamente no endereco 0x38.");
-  } else {
-    Serial.printf("[DIAG] [FALHA] FT3168 nao respondeu no endereco 0x38 (Codigo de erro: %d).\n", errorTouch);
-  }
-
-  // 7. Verificar inicialização do sensor QMI8658 (Endereço padrão IMU: 0x6B ou 0x6A)
-  Serial.println("[DIAG] 7. Verificando inicializacion do sensor QMI8658...");
-  Wire.beginTransmission(0x6B);
-  byte errorImu = Wire.endTransmission();
-  if (errorImu == 0) {
-    Serial.println("[DIAG] [SUCESSO] QMI8658 detectado no endereco 0x6B.");
-  } else {
-    Wire.beginTransmission(0x6A);
-    errorImu = Wire.endTransmission();
-    if (errorImu == 0) {
-      Serial.println("[DIAG] [SUCESSO] QMI8658 detectado no endereco alternativo 0x6A.");
-    } else {
-      Serial.printf("[DIAG] [FALHA] QMI8658 nao detectado nos enderecos 0x6B/0x6A (Codigo de erro: %d).\n", errorImu);
-    }
-  }
-
-  // 3. Verificar inicialização do CO5300
-  Serial.println("[DIAG] 3. Verificando inicializacao do CO5300...");
-  bool lcdInitOk = lcd.begin();
-  if (lcdInitOk) {
-    Serial.println("[DIAG] [SUCESSO] Controlador CO5300 inicializado com sucesso.");
-  } else {
-    Serial.println("[DIAG] [FALHA] Falha ao inicializar o controlador CO5300.");
-  }
-
-  // 4. Testar envio de dados pela interface QSPI
-  Serial.println("[DIAG] 4. Testando envio de dados pela interface QSPI...");
-  if (lcdInitOk) {
-    lcd.fillScreen(TFT_BLACK);
-    bool qspiFlushOk = true;
-    // Tenta efetuar o flush (envio QSPI)
-    lcd.flush();
-    Serial.println("[DIAG] [SUCESSO] Transmissao de dados QSPI executada com sucesso.");
-  } else {
-    Serial.println("[DIAG] [FALHA] Transmissao QSPI ignorada devido a falha no CO5300.");
-  }
-
-  // 5. Testar cores na tela: vermelho, verde, azul, branco e preto
-  Serial.println("[DIAG] 5. Testando cores na tela AMOLED (Vermelho, Verde, Azul, Branco, Preto)...");
-  if (lcdInitOk) {
-    uint16_t testColors[] = {TFT_RED, TFT_GREEN, TFT_BLUE, TFT_WHITE, TFT_BLACK};
-    const char* colorNames[] = {"Vermelho", "Verde", "Azul", "Branco", "Preto"};
-    for (int i = 0; i < 5; i++) {
-      lcd.fillScreen(testColors[i]);
-      lcd.flush();
-      Serial.printf("[DIAG]   -> Cor exibida: %s\n", colorNames[i]);
-      delay(150);
-    }
-    Serial.println("[DIAG] [SUCESSO] Teste de cores concluido.");
-  } else {
-    Serial.println("[DIAG] [FALHA] Teste de cores ignorado devido a falha no display.");
-  }
-
-  // 6. Verificar configuração de brilho
-  Serial.println("[DIAG] 6. Verificando configuracao de brilho...");
-  Serial.printf("[DIAG]   -> Brilho atual configurado: %d / 255\n", screenBrightness);
-  applyScreenBrightness();
-  Serial.println("[DIAG] [SUCESSO] Configuracao de brilho aplicada com sucesso.");
-
-  Serial.println("==================================================");
-  Serial.println("[DIAG] Fim do Diagnostico de Hardware.");
-  Serial.println("==================================================");
-}
 #define ENABLE_GAMES         0  // 0 = Desativa Jogos (Snake, 2048, Breakout, Tamagotchi, Dice) da ROM principal para economizar flash
 #define ENABLE_ADVANCED_TOOLS 0 // 0 = Desativa Ferramentas Avançadas (EMF Meter, Wi-Fi Sniffer, I2C Scanner, GPIO Manager)
 #define ENABLE_AUDIO_APPS    0  // 0 = Desativa Apps de Áudio/Música pesados (Instrument Tuner, Bleep Mixer, Voice Recorder)
@@ -1942,6 +1854,97 @@ void loop() {
     renderCurrentScreen();
   }
 }
+
+#if ENABLE_HARDWARE_DIAGNOSTIC
+void runHardwareDiagnostic() {
+  Serial.println("==================================================");
+  Serial.println("[DIAG] Iniciando Modo de Diagnostico de Hardware...");
+  Serial.println("==================================================");
+
+  // 1. Verificar comunicação I2C com AXP2101 (Endereço padrão AXP2101: 0x34)
+  Serial.println("[DIAG] 1. Verificando comunicacao I2C com AXP2101 (0x34)...");
+  Wire.beginTransmission(0x34);
+  byte errorAxp = Wire.endTransmission();
+  if (errorAxp == 0) {
+    Serial.println("[DIAG] [SUCESSO] AXP2101 respondeu corretamente no endereco 0x34.");
+  } else {
+    Serial.printf("[DIAG] [FALHA] AXP2101 nao respondeu no endereco 0x34 (Codigo de erro: %d).\n", errorAxp);
+  }
+
+  // 2. Verificar comunicação com o touch FT3168 (endereço 0x38 nesta placa)
+  Serial.println("[DIAG] 2. Verificando comunicacao com FT3168 (0x38)...");
+  Wire.beginTransmission(0x38);
+  byte errorTouch = Wire.endTransmission();
+  if (errorTouch == 0) {
+    Serial.println("[DIAG] [SUCESSO] FT3168 respondeu corretamente no endereco 0x38.");
+  } else {
+    Serial.printf("[DIAG] [FALHA] FT3168 nao respondeu no endereco 0x38 (Codigo de erro: %d).\n", errorTouch);
+  }
+
+  // 7. Verificar inicialização do sensor QMI8658 (Endereço padrão IMU: 0x6B ou 0x6A)
+  Serial.println("[DIAG] 7. Verificando inicializacion do sensor QMI8658...");
+  Wire.beginTransmission(0x6B);
+  byte errorImu = Wire.endTransmission();
+  if (errorImu == 0) {
+    Serial.println("[DIAG] [SUCESSO] QMI8658 detectado no endereco 0x6B.");
+  } else {
+    Wire.beginTransmission(0x6A);
+    errorImu = Wire.endTransmission();
+    if (errorImu == 0) {
+      Serial.println("[DIAG] [SUCESSO] QMI8658 detectado no endereco alternativo 0x6A.");
+    } else {
+      Serial.printf("[DIAG] [FALHA] QMI8658 nao detectado nos enderecos 0x6B/0x6A (Codigo de erro: %d).\n", errorImu);
+    }
+  }
+
+  // 3. Verificar inicialização do CO5300
+  Serial.println("[DIAG] 3. Verificando inicializacao do CO5300...");
+  bool lcdInitOk = lcd.begin();
+  if (lcdInitOk) {
+    Serial.println("[DIAG] [SUCESSO] Controlador CO5300 inicializado com sucesso.");
+  } else {
+    Serial.println("[DIAG] [FALHA] Falha ao inicializar o controlador CO5300.");
+  }
+
+  // 4. Testar envio de dados pela interface QSPI
+  Serial.println("[DIAG] 4. Testando envio de dados pela interface QSPI...");
+  if (lcdInitOk) {
+    lcd.fillScreen(TFT_BLACK);
+    bool qspiFlushOk = true;
+    // Tenta efetuar o flush (envio QSPI)
+    lcd.flush();
+    Serial.println("[DIAG] [SUCESSO] Transmissao de dados QSPI executada com sucesso.");
+  } else {
+    Serial.println("[DIAG] [FALHA] Transmissao QSPI ignorada devido a falha no CO5300.");
+  }
+
+  // 5. Testar cores na tela: vermelho, verde, azul, branco e preto
+  Serial.println("[DIAG] 5. Testando cores na tela AMOLED (Vermelho, Verde, Azul, Branco, Preto)...");
+  if (lcdInitOk) {
+    uint16_t testColors[] = {TFT_RED, TFT_GREEN, TFT_BLUE, TFT_WHITE, TFT_BLACK};
+    const char* colorNames[] = {"Vermelho", "Verde", "Azul", "Branco", "Preto"};
+    for (int i = 0; i < 5; i++) {
+      lcd.fillScreen(testColors[i]);
+      lcd.flush();
+      Serial.printf("[DIAG]   -> Cor exibida: %s\n", colorNames[i]);
+      delay(150);
+    }
+    Serial.println("[DIAG] [SUCESSO] Teste de cores concluido.");
+  } else {
+    Serial.println("[DIAG] [FALHA] Teste de cores ignorado devido a falha no display.");
+  }
+
+  // 6. Verificar configuração de brilho
+  Serial.println("[DIAG] 6. Verificando configuracao de brilho...");
+  Serial.printf("[DIAG]   -> Brilho atual configurado: %d / 255\n", screenBrightness);
+  applyScreenBrightness();
+  Serial.println("[DIAG] [SUCESSO] Configuracao de brilho aplicada com sucesso.");
+
+  Serial.println("==================================================");
+  Serial.println("[DIAG] Fim do Diagnostico de Hardware.");
+  Serial.println("==================================================");
+}
+#endif
 
 void setup() {
   Serial.begin(115200);
