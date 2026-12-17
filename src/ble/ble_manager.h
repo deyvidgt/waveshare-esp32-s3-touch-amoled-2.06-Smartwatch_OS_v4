@@ -2,10 +2,8 @@
 #define BLE_MANAGER_H
 
 #include "../core.h"
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <esp_bt.h>
+#include <BLE.h>
 
 // ============================================================================
 // BLE MANAGER - Multiple BLE services for smartwatch
