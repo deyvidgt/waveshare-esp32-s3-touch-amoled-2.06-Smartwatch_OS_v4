@@ -38,6 +38,9 @@ void drawGpioManager() {
     
     if (i == selectedGpio) {
       gfx->fillRect(10, y - 2, 390, 16, appearanceAccentColor());
+    // Add subtle glow effect for selected item
+    gfx->drawRect(8, y - 4, 394, 20, 0x1082);
+    gfx->drawFastHLine(12, y - 3, 378, 0x2104);
       gfx->setTextColor(BLACK, appearanceAccentColor());
     } else {
       gfx->setTextColor(WHITE, BLACK);

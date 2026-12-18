@@ -341,6 +341,13 @@ extern uint32_t lastActivityTime;
 
 // Screen timeout
 extern uint16_t screenTimeoutSeconds;
+
+// Scroll animation state
+extern uint32_t scrollAnimationStart;
+extern uint32_t scrollAnimationDuration;
+extern float scrollTargetY;
+extern float scrollCurrentY;
+extern bool isScrolling;
 extern uint8_t screenBrightness;
 
 // Battery
@@ -420,6 +427,21 @@ extern String userNotes[NOTE_COUNT];
 extern String noteDraft;
 extern String nameInput;
 extern bool editingUserName;
+
+// Smooth scroll animation state
+extern uint32_t scrollAnimationStart;
+extern uint32_t scrollAnimationDuration;
+extern float scrollAnimationEaseFactor;
+extern float scrollTargetY;
+extern float scrollCurrentY;
+extern bool isScrolling;
+
+// Animação de rolagem suave para menus e mostrador
+extern uint32_t scrollAnimationStart;
+extern uint32_t scrollAnimationDuration;
+extern float scrollTargetY;
+extern float scrollCurrentY;
+extern bool isScrolling;
 extern String userName;
 extern uint8_t selectedFontIndex;
 extern AppState nameEditReturnScreen;

@@ -115,15 +115,29 @@ bool handleMenuTouch(const TouchEvent& event) {
   }
   if (event.gesture == TouchGesture::GESTURE_SWIPE_LEFT) {
     if (menuPage < MENU_PAGE_COUNT - 1) {
+        // Start scroll animation
+        scrollAnimationStart = millis();
+        scrollAnimationDuration = 300; // 300ms smooth scroll
+        scrollTargetY = menuPage * 100 + 100; // Target position for next page
+        scrollCurrentY = menuPage * 100; // Current position
+        isScrolling = true;
+        needsRedraw = true;
+        // Schedule final state after animation
       menuPage++;
-      requestRedraw();
     }
     return true;
   }
   if (event.gesture == TouchGesture::GESTURE_SWIPE_RIGHT) {
     if (menuPage > 0) {
+        // Start scroll animation
+        scrollAnimationStart = millis();
+        scrollAnimationDuration = 300; // 300ms smooth scroll
+        scrollTargetY = (menuPage - 1) * 100 + 100; // Target position for previous page
+        scrollCurrentY = menuPage * 100; // Current position
+        isScrolling = true;
+        needsRedraw = true;
+        // Schedule final state after animation
       menuPage--;
-      requestRedraw();
     }
     return true;
   }

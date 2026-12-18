@@ -483,6 +483,187 @@ void updateTamagotchi() {
 }
 
 void drawTamagotchi() {
+  // Animação de estado baseada no tempo e condições do pet
+  static uint32_t lastAnim = 0;
+  static int animState = 3;  // 0=com fome, 1=cançado, 2=entediado, 3=feliz
+  if (millis() - lastAnim > 500) {
+    lastAnim = millis();
+    if (petHunger < 25) animState = 0;  // Com fome - pulso rápido
+    else if (petEnergy < 25) animState = 1;  // Cansado - movimento lento
+    else if (petHappiness < 25) animState = 2;  // Entediado - girando
+    else animState = 3;  // Feliz - pulso suave
+  }
+
+  // Animação de movimento suave
+  static float targetX = 205.0f, targetY = 169.0f;
+  static float currentX = 205.0f, currentY = 169.0f;
+  float step = 0.02f * (animState == 1 ? 1.5f : 1.0f);
+  if (abs(targetX - currentX) > step) {
+    currentX += (targetX - currentX) * step;
+  }
+  if (abs(targetY - currentY) > step) {
+    currentY += (targetY - currentY) * step;
+  }
+  int petX = static_cast<int>(currentX);
+  int petY = static_cast<int>(currentY);
+
+  // Fundo animado baseado no estado
+  lcd.fillScreen(TFT_BLACK);
+  if (animState == 2) {  // Entediado - estrelas giratórias
+    for (int i = 0; i < 6; i++) {
+      int angle = (millis() / 200) + i * 60;
+      int starX = 205 + 80 * cos(angle * DEG_TO_RAD);
+      int starY = 150 + 80 * sin(angle * DEG_TO_RAD);
+      lcd.fillCircle(starX, starY, 2, appearanceAccentColor());
+    }
+  }
+  if (animState == 0) {  // Com fome - fundo vermelho pulsante
+    int pulse = (millis() / 100) % 2 ? 5 : 0;
+    lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, TFT_RED);
+    lcd.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, TFT_BLACK);
+    lcd.drawCircle(petX, petY, 54 + pulse, TFT_RED);
+  }
+
+  // Desenhar pet com animação
+  uint16_t petColor = petHappiness < 25 ? TFT_ORANGE : appearanceAccentColor();
+  lcd.fillCircle(petX, petY, 54, petColor);
+  lcd.fillCircle(petX - 20, petY - 20, 12, TFT_BLACK);
+  lcd.fillCircle(petX + 20, petY - 20, 12, TFT_BLACK);
+  lcd.fillCircle(petX, petY + 30, 8, TFT_BLACK);
+  // Olhos animados (piscando)
+  lcd.fillCircle(petX - 12, petY - 8, 3, TFT_WHITE);
+  lcd.fillCircle(petX + 12, petY - 8, 3, TFT_WHITE);
+  // Boca animada (pulso)
+  int mouthSize = 8 + sin(millis() * 0.02f) * 4;
+  lcd.drawArc(petX, petY + 10, 10, 0, 180, TFT_WHITE);
+
+  // Efeitos de estado específicos
+  if (animState == 0) {  // Com fome - ícone de comida
+    lcd.drawCircle(petX + 30, petY - 30, 8, TFT_YELLOW);
+    lcd.drawLine(petX + 35, petY - 30, petX + 45, petY - 25, TFT_YELLOW);
+    lcd.drawLine(petX + 35, petY - 25, petX + 45, petY - 20, TFT_YELLOW);
+  }
+  if (animState == 1) {  // Cansado - ícone de lua
+    lcd.fillCircle(petX - 30, petY - 30, 8, TFT_LIGHTGREY);
+    lcd.drawArc(petX - 30, petY - 30, 6, 0, 180, TFT_LIGHTGREY);
+  }
+
+  // Nome e estatísticas com animação
+  lcd.setTextColor(TFT_WHITE, BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(140, 230);
+  lcd.print("Pet:");
+  lcd.setCursor(140, 255);
+  lcd.print("H:"); lcd.print(petHunger); lcd.print("% | E:"); lcd.print(petEnergy); lcd.print("%");
+  lcd.setCursor(140, 280);
+  lcd.print("Alegria: "); lcd.print(petHappiness);
+
+  // Botões de interação animados
+  static const char* const actions[] = {"ALIMENTAR", "BRINCAR", "DORMIR"};
+  for (int i = 0; i < 3; i++) {
+    int buttonY = 330 + i * 50;
+    uint16_t buttonColor = (touchY >= buttonY && touchY <= buttonY + 40) ? appearanceAccentColor() : 0x1082;
+    lcd.fillRoundRect(20, buttonY, 370, 40, 12, buttonColor);
+    lcd.drawRoundRect(20, buttonY, 370, 40, 12, TFT_WHITE);
+    lcd.setTextColor(TFT_WHITE, buttonColor);
+    lcd.setTextSize(1);
+    lcd.setCursor(170, buttonY + 12);
+    lcd.print(actions[i]);
+    // Efeito de hover
+    if (buttonColor == appearanceAccentColor()) {
+      lcd.setCursor(20, buttonY + 30);
+      lcd.print(" >");
+    }
+  }
+}
+  // Animação de estado baseada no tempo
+  static uint32_t lastAnim = 0;
+  if (millis() - lastAnim > 500) {
+    lastAnim = millis();
+    // Ciclo de animação básico
+    if (petHunger < 25) animState = 0;  // Com fome - pulso rápido
+    else if (petEnergy < 25) animState = 1;  // Cansado - movimento lento
+    else if (petHappiness < 25) animState = 2;  // Entediado - girando
+    else animState = 3;  // Feliz - pulso suave
+  }
+
+  // Animação de movimento suave
+  static float targetX = 205.0f, targetY = 169.0f;
+  static float currentX = 205.0f, currentY = 169.0f;
+  float step = 0.02f * (animState == 1 ? 1.5f : 1.0f);
+  if (abs(targetX - currentX) > step) {
+    currentX += (targetX - currentX) * step;
+  }
+  if (abs(targetY - currentY) > step) {
+    currentY += (targetY - currentY) * step;
+  }
+  int petX = static_cast<int>(currentX);
+  int petY = static_cast<int>(currentY);
+
+  // Fundo animado
+  lcd.fillScreen(TFT_BLACK);
+  if (animState == 2) {  // Entediado - estrelas giratórias
+    for (int i = 0; i < 6; i++) {
+      int angle = (millis() / 200) + i * 60;
+      int starX = 205 + 80 * cos(angle * DEG_TO_RAD);
+      int starY = 150 + 80 * sin(angle * DEG_TO_RAD);
+      lcd.fillCircle(starX, starY, 2, appearanceAccentColor());
+    }
+  }
+
+  // Desenhar pet com animação
+  uint16_t petColor = petHappiness < 25 ? TFT_ORANGE : appearanceAccentColor();
+  lcd.fillCircle(petX, petY, 54, petColor);
+  lcd.fillCircle(petX - 20, petY - 20, 12, TFT_BLACK);
+  lcd.fillCircle(petX + 20, petY - 20, 12, TFT_BLACK);
+  lcd.fillCircle(petX, petY + 30, 8, TFT_BLACK);
+  // Olhos animados
+  lcd.fillCircle(petX - 12, petY - 8, 3, TFT_WHITE);
+  lcd.fillCircle(petX + 12, petY - 8, 3, TFT_WHITE);
+  // Boca animada (pulso)
+  int mouthSize = 8 + sin(millis() * 0.02f) * 4;
+  lcd.drawArc(petX, petY + 10, 10, 0, 180, TFT_WHITE);
+
+  // Efeitos de estado
+  if (petHunger < 25) {
+    // Pulsing effect when hungry
+    int pulse = (millis() / 100) % 2 ? 5 : 0;
+    lcd.drawCircle(petX, petY, 54 + pulse, TFT_RED);
+  }
+  if (petEnergy < 25) {
+    // Sleep animation - stars falling
+    static int starDrop = 0;
+    starDrop = (starDrop + 1) % 20;
+    for (int i = 0; i < 3; i++) {
+      int starY = petY - 40 + (i * 10);
+      int starX = petX + (i * 20 - 10);
+      lcd.fillCircle(starX, starY, 1, TFT_LIGHTGREY);
+    }
+  }
+
+  // Nome e estatísticas com animação
+  lcd.setTextColor(TFT_WHITE, BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(140, 230);
+  lcd.print("Pet:");
+  lcd.setCursor(140, 255);
+  lcd.print("H:"); lcd.print(petHunger); lcd.print("% | E:"); lcd.print(petEnergy); lcd.print("%");
+  lcd.setCursor(140, 280);
+  lcd.print("Alegria: "); lcd.print(petHappiness);
+
+  // Botões de interação animados
+  static const char* const actions[] = {"ALIMENTAR", "BRINCAR", "DORMIR"};
+  for (int i = 0; i < 3; i++) {
+    int buttonY = 330 + i * 50;
+    uint16_t buttonColor = (touchY >= buttonY && touchY <= buttonY + 40) ? appearanceAccentColor() : 0x1082;
+    lcd.fillRoundRect(20, buttonY, 370, 40, 12, buttonColor);
+    lcd.drawRoundRect(20, buttonY, 370, 40, 12, TFT_WHITE);
+    lcd.setTextColor(TFT_WHITE, buttonColor);
+    lcd.setTextSize(1);
+    lcd.setCursor(170, buttonY + 12);
+    lcd.print(actions[i]);
+  }
+}
   if (!tamaInitialized) initTamagotchi();
   
   updateTamagotchi();

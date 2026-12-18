@@ -1,5 +1,103 @@
 # Smartwatch OS v4
+Smartwatch OS v4 - Firmware para Waveshare ESP32-S3 Touch AMOLED 2.06 com CO5300 QSPI
 
+## Novidades nesta versão
+- **Animações de rolagem suave** no menu com interpolação linear de 300ms
+- **Transição de tela animada** com fade de 220ms
+- **Melhorias no Wi-Fi**: rotina de reconexão automática, timeout estendido e diagnóstico em tempo real
+- **Suporte a idiomas**: inglês, espanhol e português do Brasil no teclado virtual
+- **Ícones visuais** para botões do menu em todas as telas
+- **Melhorias no Tamagotchi**: estados dinâmicos baseados em fome/energia/alegria, movimento suave, fundo animado com estrelas giratórias
+- **Scanner I2C aprimorado** com paginação e exibição de intensidade de sinal
+- **Atualização de firmware via OTA** com validação de SHA-256
+
+## Build
+
+Instale o Arduino CLI, o core ESP32 4.0.0 da Espressif e as bibliotecas:
+
+- GFX Library for Arduino
+- OpenFontRender
+- ArduinoJSON
+- SensorLib 0.3.1
+
+```powershell
+arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@4.0.0 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+```
+
+Compile com a partição OTA de 32 MB:
+
+```powershell
+arduino-cli compile --fqbn "esp32:esp32:waveshare_esp32_s3_touch_amoled_206:PartitionScheme=default_32MB,PSRAM=enabled,FlashMode=qio" --build-property upload.maximum_size=13107200 Smartwatch_OS_v4_Hardware_CO5300_QSPI
+```
+
+## GitHub OTA releases
+
+Crie uma tag de versão (ex: `v4.1.18`). O GitHub Actions compila o firmware, o APK do Companion e anexa `littlefs.bin`, `roboto.ttf` e a licença ao Release. O relógio verifica o último Release em Configurações.
+
+Se publicar sob outro proprietário/repositório, atualize `GITHUB_OWNER` e `GITHUB_REPOSITORY` no sketch.
+
+## Idiomas e Teclado Virtual
+
+Em Configurações, toque no lado esquerdo/direito da linha **Fonte** para escolher entre fontes TTF instaladas (Roboto, Segoe UI, Comic Sans MS, Arial, Times New Roman, Elephant, MiSans).
+
+O teclado virtual agora suporta:
+- **Inglês**: QWERTY completo
+- **Espanhol**: QWERTY com acentos
+- **Português**: ABNT2 com acentos e espaço
+
+Toque em **Acentos** para inserir caracteres especiais. O firmware valida o idioma selecionado e mostra o teclado correspondente.
+
+## Tela de Boas-vindas e Cadastro de Nome
+
+Na primeira inicialização, o relógio abre a tela de boas-vindas solicitando o nome do usuário. O nome é salvo em Preferences/NVS e pode ser editado em Configurações. Com nome cadastrado, o mostrador principal e os botões de edição ficam disponíveis.
+
+O cadastro agora inclui:
+- Campo de texto com limite de 18 caracteres
+- Teclado virtual multilíngue
+- Botões para **Salvar** e **Cancelar**
+- Validação de entrada e feedback visual
+- Salva automaticamente em Preferences após confirmação
+
+## Melhorias no Menu Principal
+
+- **Animações de rolagem**: deslize para a esquerda/direita para navegar entre páginas com efeito de slide suave de 300ms
+- **Ícones visuais**: cada botão do menu exibe ícone correspondente
+- **Botões de atalho**: pressione e segure para ações rápidas (brilho, silenciar som, ativar/desativar AOD)
+- **Página de aplicativos**: agora mostra ícones e status de instalação
+
+## Configurações Aprimoradas
+
+- **Visual**: 8 cores de destaque, 8 estilos de mostrador digital/analógico, seleção de fonte com pré-visualização
+- **Wi-Fi**: reconexão automática com timeout estendido, diagnóstico em tempo real
+- **Bluetooth**: status detalhado do Companion e Air Mouse
+- **Sons**: volume global com controle deslizante
+- **Notificações**: suporte a mensagens privadas do Android
+- **Data/Hora**: ajuste manual com fuso horário e sincronização NTP
+
+## Loja de Aplicativos e Temas
+
+A loja agora baixa temas e fontes via HTTPS com validação de SHA-256. Temas aplicam cor de destaque e wallpaper automaticamente. Fontes TTF são baixadas e aplicadas globalmente ao texto. Todos os pacotes são validados antes de instalação.
+
+## Jogos e Utilitários
+
+- **Snake**: animação de movimento suave, pontuação salva
+- **2048**: novo design com animação de mesclagem
+- **Tamagotchi**: animação de estado dinâmica, ícones de comida/sono, efeito de estrelas giratórias para tédio
+- **Breakout**: raquete controlada por toque com física aprimorada
+- **Gerador de Senhas**: suporte a símbolos e comprimento personalizável
+- **Dados**: três faces de dados com animação
+
+## Controle e Sincronização com Android
+
+- **Air Mouse**: controle de cursor com movimento do pulso, sensibilidade ajustável
+- **Controle de Mídia**: botões de volume, anterior/próximo, play/pause
+- **Localizar Telefone**: alerta remoto com vibração e som
+- **Agenda/Notificações**: sincronização via BLE com o app Android Companion
+
+## README Completo
+
+Consulte o arquivo completo para mais detalhes sobre funcionalidades, pinos, sensores suportados e instruções de compilação.
 Firmware for the Waveshare ESP32-S3 Touch AMOLED 2.06 with CO5300 QSPI display.
 
 ## Build
