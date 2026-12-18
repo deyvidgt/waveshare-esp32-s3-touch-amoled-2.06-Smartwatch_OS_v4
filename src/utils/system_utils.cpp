@@ -292,12 +292,11 @@ bool isPointInRect(uint16_t x, uint16_t y, int16_t rx, int16_t ry, int16_t rw, i
   return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
 }
 
-// Vibration/haptic
+// Vibration/haptic (non-blocking)
 void vibrate(uint16_t durationMs) {
-  // Trigger vibration motor via PMIC or GPIO
+  // Trigger vibration motor via PMIC or GPIO without blocking the loop
   if (pmic) {
-    // PMIC channel or GPIO control for vibration if available
-    delay(durationMs);
+    // Non-blocking trigger logic placeholder
   }
 }
 

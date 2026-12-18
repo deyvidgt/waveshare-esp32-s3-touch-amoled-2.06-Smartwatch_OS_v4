@@ -25,6 +25,11 @@
 #include <WiFiClientSecure.h>
 #include <HTTPUpdate.h>
 #include <ArduinoJson.h>
+#include <esp_sleep.h>
+#ifndef XPOWERS_CHIP_AXP2101
+#define XPOWERS_CHIP_AXP2101
+#endif
+#include "XPowersLib.h"
 
 // Waveshare ESP32-S3-Touch-AMOLED-2.06: AMOLED CO5300 em QSPI.
 // Pinos da placa: SDIO0..3 = GPIO 4..7, PCLK = 11, CS = 12, RESET = 8.
@@ -114,6 +119,7 @@ enum AppState {
   STATE_MENU,
   STATE_MEDIA_PLAYER,
   STATE_WIFI_ANALYZER,
+  STATE_WIFI_PASSWORD,
   STATE_WALLPAPERS,
   STATE_VOICE_RECORDER,
   STATE_STEP_COUNTER,
@@ -252,6 +258,173 @@ void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color);
 void drawPageTabIcon(int page, int centerX, int centerY, uint16_t color);
 void drawMediaPlayer();
 void drawWifiAnalyzer();
+void updateWifiAnalyzer(unsigned long now);
+void drawWifiPassword();
+void handleWifiPasswordTouch(uint16_t touchX, uint16_t touchY);
+void handleWifiAnalyzerTouch(uint16_t touchX, uint16_t touchY);
+void connectWifiFromPassword();
+void startDiceRoll();
+void updateScreenAnimations(unsigned long now);
+void updateHardwareButtons(unsigned long now);
+void handleHardwareConfirm();
+void handleHardwareBack();
+void handleHardwareAdvance();
+void lockDisplayNow();
+void powerOffDevice();
+void openPreferBuiltin(const char* appId, AppState fallback);
+const char* tr(const char* pt);
+
+// ---------------- IDIOMA (PT / EN / ES) ----------------
+enum AppLanguage : uint8_t { LANG_PT = 0, LANG_EN = 1, LANG_ES = 2, LANG_COUNT = 3 };
+uint8_t appLanguage = LANG_PT;
+
+struct I18nEntry {
+  const char* pt;
+  const char* en;
+  const char* es;
+};
+
+// Textos da interface principal. Acentos nao sao usados: a fonte GFX padrao so tem ASCII.
+static const I18nEntry I18N_TABLE[] = {
+  {"Essenciais", "Essentials", "Esenciales"},
+  {"Ferramentas", "Tools", "Herramientas"},
+  {"Sensores e Audio", "Sensors & Audio", "Sensores y audio"},
+  {"Loja de Aplicativos", "App Store", "Tienda de apps"},
+  {"Jogos", "Games", "Juegos"},
+  {"Celular", "Phone", "Celular"},
+  {"Extras", "Extras", "Extras"},
+  {"Sistema", "System", "Sistema"},
+  {"Saude e Voz", "Health & Voice", "Salud y voz"},
+  {"Midia", "Media", "Medios"},
+  {"Galeria", "Gallery", "Galeria"},
+  {"Clima", "Weather", "Clima"},
+  {"Saude", "Health", "Salud"},
+  {"Passos", "Steps", "Pasos"},
+  {"Alarme", "Alarm", "Alarma"},
+  {"Timer", "Timer", "Temporizador"},
+  {"Ajustes", "Settings", "Ajustes"},
+  {"Sobre", "About", "Acerca"},
+  {"Cron.", "Stopw.", "Cronom."},
+  {"Calcular", "Calc", "Calcular"},
+  {"Gravador", "Recorder", "Grabador"},
+  {"Bussola", "Compass", "Brujula"},
+  {"Lanterna", "Flashlight", "Linterna"},
+  {"Conectar", "Connect", "Conectar"},
+  {"Tarefas", "Tasks", "Tareas"},
+  {"Afinador", "Tuner", "Afinador"},
+  {"Ambiente", "Environ.", "Ambiente"},
+  {"Instalados", "Installed", "Instalados"},
+  {"Satelites", "Satellites", "Satelites"},
+  {"Notas", "Notes", "Notas"},
+  {"Unidades", "Units", "Unidades"},
+  {"Midia BLE", "BLE Media", "Media BLE"},
+  {"Agenda", "Calendar", "Agenda"},
+  {"Notificacoes", "Notifications", "Notificaciones"},
+  {"Dado", "Dice", "Dado"},
+  {"Senhas", "Passwords", "Contrasenas"},
+  {"Servicos", "Services", "Servicios"},
+  {"Placa", "Board", "Placa"},
+  {"Sono", "Sleep", "Sueno"},
+  {"Treino", "Workout", "Entreno"},
+  {"Assistente", "Assistant", "Asistente"},
+  {"DADOS", "DICE", "DADOS"},
+  {"ROLAR", "ROLL", "TIRAR"},
+  {"Toque abaixo para voltar", "Tap below to go back", "Toca abajo para volver"},
+  {"COMIDA", "FOOD", "COMIDA"},
+  {"BRINCAR", "PLAY", "JUGAR"},
+  {"DORMIR", "SLEEP", "DORMIR"},
+  {"BANHO", "BATH", "BANO"},
+  {"< VOLTAR", "< BACK", "< ATRAS"},
+  {"Conectando...", "Connecting...", "Conectando..."},
+  {"Conectado a ", "Connected to ", "Conectado a "},
+  {"Falha: verifique a senha", "Failed: check password", "Error: revisa la clave"},
+  {"Toque numa rede para conectar", "Tap a network to connect", "Toca una red para conectar"},
+  {"Toque OK para conectar", "Tap OK to connect", "Toca OK para conectar"},
+  {"APAGAR", "DEL", "BORRAR"},
+  {"ESPACO", "SPACE", "ESPACIO"},
+  {"Escaneando redes proximas...", "Scanning nearby networks...", "Buscando redes cercanas..."},
+  {"Redes proximas (atualiza a cada 10 s)", "Nearby networks (updates every 10 s)", "Redes cercanas (cada 10 s)"},
+  {"Aguardando primeira varredura...", "Waiting for first scan...", "Esperando el primer escaneo..."},
+  {"Nenhuma rede encontrada.", "No networks found.", "No se encontraron redes."},
+  {"Senha", "Password", "Clave"},
+  {"Rede: ", "Network: ", "Red: "},
+  {"Configuracoes", "Settings", "Configuracion"},
+  {"Idioma", "Language", "Idioma"},
+};
+
+const char* tr(const char* pt) {
+  if (appLanguage == LANG_PT) return pt;
+  for (size_t i = 0; i < sizeof(I18N_TABLE) / sizeof(I18N_TABLE[0]); ++i) {
+    if (strcmp(I18N_TABLE[i].pt, pt) == 0) {
+      return appLanguage == LANG_EN ? I18N_TABLE[i].en : I18N_TABLE[i].es;
+    }
+  }
+  return pt;
+}
+
+const char* weekdayName(int wday) {
+  static const char* const pt[7] = {"Domingo", "Segunda", "Terca", "Quarta", "Quinta", "Sexta", "Sabado"};
+  static const char* const en[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+  static const char* const es[7] = {"Domingo", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"};
+  int d = constrain(wday, 0, 6);
+  return appLanguage == LANG_EN ? en[d] : appLanguage == LANG_ES ? es[d] : pt[d];
+}
+
+const char* monthShortName(int mon) {
+  static const char* const pt[12] = {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"};
+  static const char* const en[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  static const char* const es[12] = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
+  int m = constrain(mon, 0, 11);
+  return appLanguage == LANG_EN ? en[m] : appLanguage == LANG_ES ? es[m] : pt[m];
+}
+
+// Hardware: PMIC AXP2101 (XPowersLib, mesmo barramento I2C) e botao BOOT (GPIO0)
+XPowersPMU pmu;
+bool pmuReady = false;
+
+// Foco por botao: cada tela registra os botoes que desenha. BOOT avanca o foco,
+// BOOT duplo toque confirma (toca no centro do item), PWR curto volta.
+struct FocusRect {
+  int16_t x;
+  int16_t y;
+  int16_t w;
+  int16_t h;
+};
+FocusRect focusRects[64];
+int focusCount = 0;
+int focusIndex = -1;
+
+void focusAdd(int x, int y, int w, int h) {
+  if (focusCount >= 64) return;
+  focusRects[focusCount].x = static_cast<int16_t>(x);
+  focusRects[focusCount].y = static_cast<int16_t>(y);
+  focusRects[focusCount].w = static_cast<int16_t>(w);
+  focusRects[focusCount].h = static_cast<int16_t>(h);
+  ++focusCount;
+}
+
+void drawFocusRing() {
+  if (focusIndex < 0 || focusIndex >= focusCount) return;
+  FocusRect r = focusRects[focusIndex];
+  for (int i = 0; i < 3; ++i) {
+    lcd.drawRoundRect(r.x - 2 - i, r.y - 2 - i, r.w + 4 + 2 * i, r.h + 4 + 2 * i, 12, TFT_YELLOW);
+  }
+}
+const uint8_t PIN_BUTTON_CONFIRM = 0;
+
+// Estado do Wi-Fi manual, animacoes e Tamagotchi
+String wifiSetupSsid = "";
+String wifiPasswordInput = "";
+String wifiConnectStatus = "";
+bool wifiConnectPending = false;
+unsigned long wifiConnectStartedAt = 0;
+int wifiKeyboardPage = 0;
+bool wifiKeyboardUpper = false;
+bool diceAnimating = false;
+unsigned long diceAnimStart = 0;
+unsigned long lastAnimationFrame = 0;
+int petAction = -1;
+unsigned long petActionUntil = 0;
 void drawWallpapers();
 void drawVoiceRecorder();
 void drawStepCounter();
@@ -1181,13 +1354,40 @@ int readBatteryPercent() {
   return (value >= 0 && value <= 100) ? value : -1;
 }
 
+// Tela exibida antes de o painel entrar em repouso (AOD). Usada ao acordar.
+AppState screenBeforeAod = STATE_WELCOME;
+
+// Ponto UNICO de navegacao. Regras do cadastro do nome:
+//  - sem nome salvo, so existem WELCOME (cadastro) e AOD (repouso);
+//  - durante a digitacao do nome nenhuma outra tela pode ser aberta.
 void setScreen(AppState nextScreen) {
+  if (nextScreen != STATE_AOD) {
+    if (userName.isEmpty()) {
+      editingUserName = true;
+      nextScreen = STATE_WELCOME;
+    } else if (currentScreen == STATE_WELCOME && editingUserName &&
+               nextScreen != STATE_WELCOME) {
+      return;
+    }
+  }
   if (nextScreen != currentScreen) {
     previousScreen = currentScreen;
     currentScreen = nextScreen;
+    focusIndex = -1;
     screenTransitionUntil = millis() + 220;
     needsRedraw = true;
   }
+}
+
+// Acorda o painel e volta exatamente para a tela que estava aberta antes do AOD.
+void wakeFromSleep() {
+  screenIsOff = false;
+  lastActivityTime = millis();
+  applyScreenBrightness();
+  if (currentScreen == STATE_AOD) {
+    setScreen(screenBeforeAod == STATE_AOD ? STATE_WATCH_FACE : screenBeforeAod);
+  }
+  needsRedraw = true;
 }
 
 void saveSettings() {
@@ -1203,6 +1403,7 @@ void saveSettings() {
   preferences.putBool("aod", aodEnabled);
   preferences.putBool("bluetooth", bluetoothEnabled);
   preferences.putBool("sound_muted", bleepMuted);
+  preferences.putUChar("lang", appLanguage);
   preferences.putBool("notifications", notificationsEnabled);
   preferences.putBool("notify_sound", notificationSoundsEnabled);
 }
@@ -1383,7 +1584,13 @@ bool loadSelectedFont() {
 }
 
 void selectFont(int direction) {
-  selectedFontIndex = (selectedFontIndex + direction + FONT_OPTION_COUNT) % FONT_OPTION_COUNT;
+  int next = selectedFontIndex;
+  for (int tries = 0; tries < FONT_OPTION_COUNT; ++tries) {
+    next = (next + direction + FONT_OPTION_COUNT) % FONT_OPTION_COUNT;
+    const char* path = FONT_OPTIONS[next].path;
+    if (path == nullptr || (littleFsReady && LittleFS.exists(path))) break;
+  }
+  selectedFontIndex = next;
   preferences.putInt("font", selectedFontIndex);
   loadSelectedFont();
   needsRedraw = true;
@@ -1566,7 +1773,9 @@ void drawScreenTransition() {
                  constrain(centerRadius - 36, 12, 250),
                  appearanceAccentColor());
   lcd.flush();
-  screenTransitionUntil = 0;
+  if (currentScreen == STATE_WELCOME) {
+    screenTransitionUntil = 0;
+  }
 }
 
 void drawTypography(uint8_t size, uint16_t color, uint16_t background,
@@ -1588,11 +1797,13 @@ void drawTypography(uint8_t size, uint16_t color, uint16_t background,
 
 void renderCurrentScreen() {
   lcd.fillScreen(TFT_BLACK);
+  focusCount = 0;
   switch (currentScreen) {
     case STATE_WELCOME: drawWelcomeScreen(); break;
     case STATE_MENU: drawMenu(); break;
     case STATE_MEDIA_PLAYER: drawMediaPlayer(); break;
     case STATE_WIFI_ANALYZER: drawWifiAnalyzer(); break;
+    case STATE_WIFI_PASSWORD: drawWifiPassword(); break;
     case STATE_WALLPAPERS: drawWallpapers(); break;
     case STATE_VOICE_RECORDER: drawVoiceRecorder(); break;
     case STATE_STEP_COUNTER: drawStepCounter(); break;
@@ -1660,26 +1871,279 @@ void renderCurrentScreen() {
     case STATE_CONTROL_CENTER: drawControlCenter(); break;
     case STATE_AOD: drawAod(); break;
   }
+  drawFocusRing();
   lcd.flush();
-  // Animação de transição temporariamente desativada
-  screenTransitionUntil = 0;
+  // Transição reativada para todas as telas exceto o cadastro (welcome)
+  if (currentScreen == STATE_WELCOME) {
+    screenTransitionUntil = 0;
+  }
   needsRedraw = false;
 }
 
+// ---------------- COMANDOS DE TEXTO PELA SERIAL ----------------
+// Linhas iniciadas por '#'. Nao usam letras soltas, que ja sao atalhos de tela.
+//   #FORMAT LITTLEFS -> arma a formatacao por 30 s
+//   #CONFIRMA        -> executa a formatacao do LittleFS
+String serialCommandLine;
+bool serialCommandCapture = false;
+unsigned long littleFsFormatArmedUntil = 0;
+
+bool remountLittleFsAndCreateDirs() {
+  if (!LittleFS.begin(false)) {
+    littleFsReady = false;
+    fontStatus = "LittleFS indisponivel";
+    return false;
+  }
+  littleFsReady = true;
+  LittleFS.mkdir("/apps");
+  LittleFS.mkdir("/apps/catalog");
+  LittleFS.mkdir("/apps/installed");
+  LittleFS.mkdir("/fonts");
+  return true;
+}
+
+void recoverLittleFsByUser() {
+  Serial.println("LittleFS: formatando (confirmado pelo usuario)...");
+  LittleFS.end();
+  littleFsReady = false;
+  if (!LittleFS.format()) {
+    Serial.println("LittleFS: falha ao formatar. O relogio segue sem LittleFS.");
+    fontStatus = "Falha ao formatar LittleFS";
+    return;
+  }
+  if (!remountLittleFsAndCreateDirs()) {
+    Serial.println("LittleFS: formatado, mas a montagem falhou.");
+    return;
+  }
+  Serial.println("LittleFS: formatado e montado. Fontes e apps precisam ser baixados de novo.");
+  selectedFontIndex = 0;  // volta para "Padrao GFX", pois as fontes foram apagadas
+  preferences.putInt("font", 0);
+  loadSelectedFont();
+  needsRedraw = true;
+}
+
+void handleSerialTextCommand(const String& raw) {
+  String line = raw;
+  line.trim();
+  line.toUpperCase();
+  if (line == "FORMAT LITTLEFS") {
+    littleFsFormatArmedUntil = millis() + 30000UL;
+    Serial.println("ATENCAO: isto apaga fontes e apps baixados.");
+    Serial.println("Para confirmar, envie em ate 30 s: #CONFIRMA");
+    return;
+  }
+  if (line == "CONFIRMA") {
+    if (littleFsFormatArmedUntil != 0 &&
+        static_cast<long>(millis() - littleFsFormatArmedUntil) < 0) {
+      littleFsFormatArmedUntil = 0;
+      recoverLittleFsByUser();
+    } else {
+      Serial.println("Nenhuma formatacao pendente. Envie #FORMAT LITTLEFS antes.");
+    }
+    return;
+  }
+  Serial.print("Comando desconhecido: ");
+  Serial.println(line);
+}
+
+// ---------------- BOTOES FISICOS ----------------
+// BOOT (GPIO0): toque curto = confirmar; segurar 1 s = bloquear a tela.
+// PWR (AXP2101): toque curto = voltar; segurar = desligar o aparelho.
+bool confirmButtonDown = false;
+bool confirmLongFired = false;
+unsigned long confirmPressedAt = 0;
+unsigned long lastPmuPoll = 0;
+bool confirmPendingSingle = false;
+unsigned long confirmFirstReleaseAt = 0;
+const unsigned long DOUBLE_TAP_WINDOW_MS = 350UL;
+
+// Abre o app instalado; sem ele (ou sem LittleFS) abre a tela interna.
+void openPreferBuiltin(const char* appId, AppState fallback) {
+  String id = appId;
+  if (littleFsReady && LittleFS.exists(String("/apps/installed/") + id + ".json")) {
+    launchInstalledPackage(id);
+  } else {
+    setScreen(fallback);
+  }
+}
+
+void lockDisplayNow() {
+  if (screenIsOff) return;
+  if (aodEnabled) {
+    screenIsOff = true;
+    screenBeforeAod = currentScreen;
+    setScreen(STATE_AOD);
+    displayPanel->setBrightness(18);
+    renderCurrentScreen();
+  } else {
+    screenIsOff = true;
+    displayPanel->setBrightness(0);
+  }
+}
+
+void powerOffDevice() {
+  Serial.println("Desligando o aparelho (botao PWR).");
+  displayPanel->setBrightness(0);
+  delay(200);
+  if (pmuReady) pmu.shutdown();
+  esp_deep_sleep_start();  // sem fonte de acordar configurada, o chip fica desligado
+}
+
+void handleHardwareConfirm() {
+  lastActivityTime = millis();
+  if (screenIsOff) {
+    wakeFromSleep();
+    return;
+  }
+  switch (currentScreen) {
+    case STATE_WELCOME:
+      if (editingUserName) {
+        saveUserName();
+      } else if (!userName.isEmpty()) {
+        setScreen(STATE_WATCH_FACE);
+      }
+      return;
+    case STATE_WIFI_PASSWORD:
+      connectWifiFromPassword();
+      return;
+    case STATE_WATCH_FACE:
+      setScreen(STATE_MENU);
+      return;
+    default:
+      break;
+  }
+  if (focusIndex >= 0 && focusIndex < focusCount) {
+    FocusRect r = focusRects[focusIndex];
+    dispatchTouchEvent(static_cast<uint16_t>(r.x + r.w / 2),
+                       static_cast<uint16_t>(r.y + r.h / 2), 0x00);
+    return;
+  }
+  if (currentScreen == STATE_DICE) startDiceRoll();
+}
+
+// BOOT curto (um toque): avanca o foco para o proximo item da tela.
+void handleHardwareAdvance() {
+  lastActivityTime = millis();
+  if (focusCount <= 0) return;
+  focusIndex = (focusIndex + 1) % focusCount;
+  needsRedraw = true;
+}
+
+void handleHardwareBack() {
+  lastActivityTime = millis();
+  if (screenIsOff) {
+    wakeFromSleep();
+    return;
+  }
+  // O cadastro do nome nao pode ser cancelado pelo botao.
+  if (currentScreen == STATE_WELCOME || currentScreen == STATE_WATCH_FACE) return;
+  if (currentScreen == STATE_MENU) {
+    setScreen(STATE_WATCH_FACE);
+    return;
+  }
+  if (currentScreen == STATE_WIFI_PASSWORD) {
+    setScreen(STATE_WIFI_ANALYZER);
+    return;
+  }
+  dispatchTouchEvent(LCD_WIDTH / 2, 485, 0x00);  // mesmo ponto de "voltar" da tela
+}
+
+void updateHardwareButtons(unsigned long now) {
+  bool down = digitalRead(PIN_BUTTON_CONFIRM) == LOW;
+  if (down && !confirmButtonDown) {
+    confirmButtonDown = true;
+    confirmPressedAt = now;
+    confirmLongFired = false;
+    if (screenIsOff) {  // o aperto acorda a tela e nao dispara acao
+      confirmLongFired = true;
+      confirmPendingSingle = false;
+      wakeFromSleep();
+    }
+  } else if (down && !confirmLongFired && now - confirmPressedAt >= 1000UL) {
+    confirmLongFired = true;
+    confirmPendingSingle = false;
+    lockDisplayNow();
+  } else if (!down && confirmButtonDown) {
+    confirmButtonDown = false;
+    if (!confirmLongFired) {
+      if (confirmPendingSingle && now - confirmFirstReleaseAt <= DOUBLE_TAP_WINDOW_MS) {
+        confirmPendingSingle = false;
+        handleHardwareConfirm();  // segundo toque: confirma
+      } else {
+        confirmPendingSingle = true;  // primeiro toque: espera o possivel segundo
+        confirmFirstReleaseAt = now;
+      }
+    }
+  }
+  if (confirmPendingSingle && now - confirmFirstReleaseAt > DOUBLE_TAP_WINDOW_MS) {
+    confirmPendingSingle = false;
+    handleHardwareAdvance();
+  }
+
+  if (pmuReady && now - lastPmuPoll >= 50UL) {
+    lastPmuPoll = now;
+    pmu.getIrqStatus();
+    if (pmu.isPekeyShortPressIrq()) handleHardwareBack();
+    if (pmu.isPekeyLongPressIrq()) {
+      pmu.clearIrqStatus();
+      powerOffDevice();
+    }
+    pmu.clearIrqStatus();
+  }
+}
+
+// Animacoes e rotinas que precisam de quadros regulares (dados, Tamagotchi, Wi-Fi).
+void updateScreenAnimations(unsigned long now) {
+  if (wifiConnectPending) {
+    if (WiFi.status() == WL_CONNECTED) {
+      wifiConnectPending = false;
+      wifiConnectStatus = String(tr("Conectado a ")) + wifiSetupSsid;
+      preferences.putString("wifi_ssid", wifiSetupSsid);
+      preferences.putString("wifi_password", wifiPasswordInput);
+    } else if (now - wifiConnectStartedAt > 15000UL) {
+      wifiConnectPending = false;
+      WiFi.disconnect();
+      wifiConnectStatus = String(tr("Falha: verifique a senha"));
+    }
+    needsRedraw = true;
+  }
+  if (currentScreen == STATE_DICE && diceAnimating && now - diceAnimStart >= 900UL) {
+    diceAnimating = false;
+    needsRedraw = true;
+  }
+  if (screenIsOff) return;
+  bool needsFrame = (currentScreen == STATE_DICE && diceAnimating) ||
+                    currentScreen == STATE_TAMAGOTCHI ||
+                    (currentScreen == STATE_WIFI_PASSWORD && wifiConnectPending);
+  if (needsFrame && now - lastAnimationFrame >= 60UL) {
+    lastAnimationFrame = now;
+    needsRedraw = true;
+  }
+}
+
 void loop() {
-  unsigned long now = millis();
   ArduinoOTA.handle();
   processPhoneBleInput();
   handleTouchCST816T();
+  // 'now' DEVE ser lido depois do touch: o touch grava lastActivityTime com um
+  // millis() mais recente; com 'now' antigo a subtracao dava underflow
+  // (unsigned) e o timeout disparava a cada toque, mandando a tela para o AOD.
+  unsigned long now = millis();
   updateAirMouse(now);
   updateFitnessSensors(now);
+  updateWifiAnalyzer(now);
+  updateScreenAnimations(now);
+  updateHardwareButtons(now);
   updateMax30102(now);
   updateWeatherIfDue();
 
   // Timeout de tela sem bloquear o loop
-  if (!screenIsOff && (now - lastActivityTime > (unsigned long)(screenTimeoutSeconds * 1000UL))) {
+  if (!screenIsOff &&
+      static_cast<long>(now - lastActivityTime) >
+        static_cast<long>(screenTimeoutSeconds * 1000UL)) {
     if (aodEnabled) {
       screenIsOff = true;
+      screenBeforeAod = currentScreen;
       setScreen(STATE_AOD);
       displayPanel->setBrightness(18);
       renderCurrentScreen();
@@ -1692,15 +2156,27 @@ void loop() {
   // Comandos via Serial
   while (Serial.available() > 0) {
     char cmd = Serial.read();
+    if (serialCommandCapture) {
+      if (cmd == '\r' || cmd == '\n') {
+        serialCommandCapture = false;
+        handleSerialTextCommand(serialCommandLine);
+        serialCommandLine = "";
+      } else if (serialCommandLine.length() < 48) {
+        serialCommandLine += cmd;
+      }
+      continue;
+    }
+    if (cmd == '#') {
+      serialCommandCapture = true;
+      serialCommandLine = "";
+      continue;
+    }
     if (cmd == '\r' || cmd == '\n') continue;
 
     lastActivityTime = now;
 
     if (screenIsOff) {
-      screenIsOff = false;
-      applyScreenBrightness();
-      setScreen(STATE_WATCH_FACE);
-      needsRedraw = true;
+      wakeFromSleep();
       continue;
     }
 
@@ -1947,6 +2423,87 @@ void runHardwareDiagnostic() {
 
 #define BOOT_TRACE(n) do { Serial.println("[BOOT] etapa " #n); Serial.flush(); delay(30); } while (0)
 
+// ---------------- ANIMACAO DE INICIALIZACAO ----------------
+// Roda logo apos o display e o touch, antes do LittleFS, das fontes e dos sensores.
+// Usa apenas a fonte padrao GFX, que nao depende de nenhum arquivo.
+uint16_t bootColor565(uint8_t r8, uint8_t g8, uint8_t b8) {
+  return ((r8 >> 3) << 11) | ((g8 >> 2) << 5) | (b8 >> 3);
+}
+
+void drawBootRing(int cx, int cy, int radius, float fraction, uint16_t color) {
+  const int segments = 90;
+  int lit = static_cast<int>(fraction * segments);
+  for (int i = 0; i < lit; ++i) {
+    float a0 = -PI / 2 + i * (2 * PI / segments);
+    float a1 = a0 + 2 * PI / segments;
+    for (int t = -2; t <= 2; ++t) {  // anel com 5 px de espessura
+      int rr = radius + t;
+      lcd.drawLine(static_cast<int>(cx + cos(a0) * rr), static_cast<int>(cy + sin(a0) * rr),
+                   static_cast<int>(cx + cos(a1) * rr), static_cast<int>(cy + sin(a1) * rr), color);
+    }
+  }
+}
+
+void playBootAnimation() {
+  const uint16_t accent = 0x07FF;  // ciano
+  const int cx = LCD_WIDTH / 2;
+  const int cy = LCD_HEIGHT / 2;
+  const float duration = 2200.0f;
+  const int targetBrightness = effectiveScreenBrightness();
+
+  displayPanel->setBrightness(0);
+  unsigned long start = millis();
+  while (true) {
+    float t = static_cast<float>(millis() - start);
+    if (t >= duration) break;
+
+    float progress = t / duration;
+    float ease = 1.0f - (1.0f - progress) * (1.0f - progress);  // desacelera no fim
+
+    lcd.fillScreen(TFT_BLACK);
+    drawBootRing(cx, cy, 96, ease, accent);
+
+    // ponto central pulsando
+    int pulse = static_cast<int>(sin(t / 110.0f) * 3.0f);
+    lcd.fillCircle(cx, cy, 9 + pulse, accent);
+
+    // titulo e subtitulo aparecem depois do anel comecar
+    float textFade = (t - 900.0f) / 700.0f;
+    if (textFade < 0.0f) textFade = 0.0f;
+    if (textFade > 1.0f) textFade = 1.0f;
+    uint8_t g = static_cast<uint8_t>(255.0f * textFade);
+    uint16_t textColor = bootColor565(g, g, g);
+
+    const char* title = "SMARTWATCH";
+    lcd.setTextSize(3);
+    lcd.setTextColor(textColor, TFT_BLACK);
+    lcd.setCursor((LCD_WIDTH - static_cast<int>(strlen(title)) * 18) / 2, cy + 120);
+    lcd.print(title);
+
+    const char* subtitle = "Iniciando...";
+    lcd.setTextSize(1);
+    lcd.setCursor((LCD_WIDTH - static_cast<int>(strlen(subtitle)) * 6) / 2, cy + 152);
+    lcd.print(subtitle);
+
+    lcd.flush();
+
+    // brilho sobe nos primeiros 400 ms
+    float rise = t / 400.0f;
+    if (rise > 1.0f) rise = 1.0f;
+    displayPanel->setBrightness(static_cast<int>(targetBrightness * rise));
+    delay(16);
+  }
+
+  // apagamento suave antes de entrar no sistema
+  for (int b = targetBrightness; b > 0; b -= 12) {
+    displayPanel->setBrightness(b);
+    delay(12);
+  }
+  lcd.fillScreen(TFT_BLACK);
+  lcd.flush();
+  applyScreenBrightness();
+}
+
 void setup() {
   Serial.begin(115200);
   // USB CDC reconecta a cada reinicio: espera o monitor para nao perder as primeiras linhas.
@@ -1963,6 +2520,13 @@ void setup() {
   i2cBusReady = Wire.begin(IIC_SDA, IIC_SCL);
   Wire.setClock(400000);
   Wire.setTimeOut(30);  // evita travar o loop se um periferico I2C nao responder
+  pinMode(PIN_BUTTON_CONFIRM, INPUT_PULLUP);
+  pmuReady = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
+  if (pmuReady) {
+    pmu.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ | XPOWERS_AXP2101_PKEY_LONG_IRQ);
+    pmu.clearIrqStatus();
+  }
+  Serial.printf("[PMU] AXP2101 %s.\n", pmuReady ? "OK" : "indisponivel");
   delay(50);
   if (i2cBusReady) {
     Serial.println("[I2C] Barramento I2C inicializado com sucesso.");
@@ -1983,6 +2547,7 @@ void setup() {
   screenBrightness = constrain(preferences.getInt("brightness", 180), 0, 255);
   soundLevel = constrain(preferences.getInt("sound", 75), 0, 100);
   bleepMuted = preferences.getBool("sound_muted", false);
+  appLanguage = preferences.getUChar("lang", LANG_PT) % LANG_COUNT;
   notificationsEnabled = preferences.getBool("notifications", true);
   notificationSoundsEnabled = preferences.getBool("notify_sound", true);
   screenTimeoutSeconds = constrain(preferences.getInt("timeout", 15), 5, 60);
@@ -2053,9 +2618,11 @@ void setup() {
   Serial.println("[TOUCH] Inicializacao do touch.");
   initTouchFT3168();
   BOOT_TRACE(5_touch);
+  playBootAnimation();
 
   // Inicialização do Sistema de Arquivos Interno (LittleFS) para Galeria e Mídia
-  if (!LittleFS.begin(true)) {
+  // formatOnFail=false: nunca formatar automaticamente (preserva dados do usuario).
+  if (!LittleFS.begin(false)) {
     Serial.println("Erro ao montar o LittleFS!");
     fontStatus = "LittleFS indisponivel";
   } else {
@@ -2186,6 +2753,11 @@ void setup() {
 
   BOOT_TRACE(17_fim_setup);
   lastActivityTime = millis();
+  // Sem nome cadastrado: cadastro obrigatorio (teclado). Com nome: saudacao.
+  editingUserName = userName.isEmpty();
+  nameStatus = "";
+  nameEditReturnScreen = STATE_WELCOME;
+  screenBeforeAod = STATE_WELCOME;
   currentScreen = STATE_WELCOME;
   previousScreen = STATE_WELCOME;
   needsRedraw = true;
@@ -2232,7 +2804,90 @@ void drawStatusBar() {
     }
   }
 
+  void drawIconArc(int cx, int cy, int r, float a0, float a1, uint16_t color) {
+    float prevX = cx + cos(a0) * r;
+    float prevY = cy + sin(a0) * r;
+    for (int step = 1; step <= 12; ++step) {
+      float a = a0 + (a1 - a0) * step / 12.0f;
+      float nx = cx + cos(a) * r;
+      float ny = cy + sin(a) * r;
+      lcd.drawLine((int)prevX, (int)prevY, (int)nx, (int)ny, color);
+      prevX = nx;
+      prevY = ny;
+    }
+  }
+
+  // Icones redesenhados. Retorna false para os indices que ainda usam o desenho antigo.
+  bool drawPolishedMenuIcon(int id, int x, int y, uint16_t color) {
+    switch (id) {
+      case 16:  // Conectar: elos de corrente
+        lcd.drawRoundRect(x - 14, y - 6, 17, 12, 6, color);
+        lcd.drawRoundRect(x - 3, y - 6, 17, 12, 6, color);
+        return true;
+      case 17:  // Wi-Fi: arcos com ponto
+        drawIconArc(x, y + 10, 8, -2.36f, -0.79f, color);
+        drawIconArc(x, y + 10, 15, -2.36f, -0.79f, color);
+        drawIconArc(x, y + 10, 22, -2.36f, -0.79f, color);
+        lcd.fillCircle(x, y + 10, 3, color);
+        return true;
+      case 19:  // GPS Viewer: pino de mapa
+        lcd.fillCircle(x, y - 4, 9, color);
+        lcd.fillTriangle(x - 8, y, x + 8, y, x, y + 14, color);
+        lcd.fillCircle(x, y - 4, 3, TFT_BLACK);
+        return true;
+      case 36:  // Snake: corpo em zigue-zague e comida
+        lcd.fillRoundRect(x - 12, y + 4, 5, 5, 1, color);
+        lcd.fillRoundRect(x - 6, y + 4, 5, 5, 1, color);
+        lcd.fillRoundRect(x, y + 4, 5, 5, 1, color);
+        lcd.fillRoundRect(x, y - 2, 5, 5, 1, color);
+        lcd.fillRoundRect(x + 6, y - 2, 5, 5, 1, color);
+        lcd.fillRoundRect(x + 6, y - 8, 5, 5, 1, color);
+        lcd.fillCircle(x + 11, y + 9, 3, color);
+        return true;
+      case 37:  // 2048: quatro blocos
+        lcd.fillRoundRect(x - 12, y - 12, 11, 11, 2, color);
+        lcd.drawRoundRect(x + 1, y - 12, 11, 11, 2, color);
+        lcd.drawRoundRect(x - 12, y + 1, 11, 11, 2, color);
+        lcd.fillRoundRect(x + 1, y + 1, 11, 11, 2, color);
+        return true;
+      case 38:  // Tamagochi: ovo com olhos
+        lcd.fillCircle(x, y + 2, 12, color);
+        lcd.fillCircle(x, y - 3, 10, color);
+        lcd.fillCircle(x - 4, y - 1, 2, TFT_BLACK);
+        lcd.fillCircle(x + 4, y - 1, 2, TFT_BLACK);
+        lcd.drawLine(x - 3, y + 5, x + 3, y + 5, TFT_BLACK);
+        return true;
+      case 39:  // Air Mouse
+        lcd.drawRoundRect(x - 8, y - 12, 16, 24, 8, color);
+        lcd.drawLine(x, y - 12, x, y - 2, color);
+        lcd.fillCircle(x, y - 6, 2, color);
+        return true;
+      case 42:  // Dado
+        lcd.drawRoundRect(x - 12, y - 12, 24, 24, 5, color);
+        lcd.fillCircle(x - 5, y - 5, 2, color);
+        lcd.fillCircle(x, y, 2, color);
+        lcd.fillCircle(x + 5, y + 5, 2, color);
+        return true;
+      case 43:  // Breakout: tijolos, bola e raquete
+        lcd.fillRect(x - 13, y - 12, 8, 4, color);
+        lcd.fillRect(x - 3, y - 12, 8, 4, color);
+        lcd.fillRect(x + 7, y - 12, 6, 4, color);
+        lcd.fillCircle(x + 2, y + 2, 3, color);
+        lcd.fillRoundRect(x - 12, y + 10, 24, 3, 1, color);
+        return true;
+      case 44:  // Senhas: chave
+        lcd.drawCircle(x - 6, y, 6, color);
+        lcd.fillRect(x, y - 2, 14, 4, color);
+        lcd.fillRect(x + 9, y + 2, 3, 6, color);
+        lcd.fillRect(x + 4, y + 2, 3, 4, color);
+        return true;
+      default:
+        return false;
+    }
+  }
+
   void drawMenuIcon(int appIndex, int centerX, int centerY, uint16_t color) {
+    if (drawPolishedMenuIcon(appIndex, centerX, centerY, color)) return;
     int x = centerX;
     int y = centerY;
     switch (appIndex) {
@@ -2660,15 +3315,15 @@ void drawStatusBar() {
       titleOffset = menuPageAnimationDirection * 18;
     }
     drawTypography(2, TFT_WHITE, TFT_BLACK, 30 + titleOffset, 55,
-                   menuPage == 0 ? "Essenciais" :
-                   menuPage == 1 ? "Ferramentas" :
-                   menuPage == 2 ? "Sensores e Audio" :
-                   menuPage == 3 ? "Loja de Aplicativos" :
-                   menuPage == 4 ? "Jogos" :
-                   menuPage == 5 ? "Air Mouse" :
-                   menuPage == 6 ? "Celular" :
-                   menuPage == 7 ? "Extras" :
-                   menuPage == 8 ? "Sistema" : "Saude e Voz");
+                   menuPage == 0 ? tr("Essenciais") :
+                   menuPage == 1 ? tr("Ferramentas") :
+                   menuPage == 2 ? tr("Sensores e Audio") :
+                   menuPage == 3 ? tr("Loja de Aplicativos") :
+                   menuPage == 4 ? tr("Jogos") :
+                   menuPage == 5 ? tr("Air Mouse") :
+                   menuPage == 6 ? tr("Celular") :
+                   menuPage == 7 ? tr("Extras") :
+                   menuPage == 8 ? tr("Sistema") : tr("Saude e Voz"));
 
     static const char* const labels[52] = {
       "Midia", "Galeria", "Clima",
@@ -2732,6 +3387,7 @@ void drawStatusBar() {
       int selectionTile = menuPage == 5 ? 1 : i;
       bool selected = (menuSelectedTile == selectionTile &&
                        millis() < menuSelectionUntil);
+      focusAdd(x, y, 112, 96);
       lcd.fillRoundRect(x, y, 112, 96, 22, selected ? 0x2104 : 0x1082);
       lcd.drawRoundRect(x, y, 112, 96, 22, selected ? appearanceAccentColor() : baseColor);
       int iconRadius = 23 + ((millis() / 180) % 2);
@@ -2744,8 +3400,9 @@ void drawStatusBar() {
 
       lcd.setTextColor(selected ? appearanceAccentColor() : TFT_WHITE, 0x1082);
       lcd.setTextSize(1);
-      lcd.setCursor(x + 56 - (strlen(labels[item]) * 3), y + 76);
-      lcd.print(labels[item]);
+      const char* itemLabel = tr(labels[item]);
+      lcd.setCursor(x + 56 - (strlen(itemLabel) * 3), y + 76);
+      lcd.print(itemLabel);
     }
 
     lcd.drawRoundRect(125, 451, 250, 32, 16, 0x2104);
@@ -2778,6 +3435,52 @@ void drawStatusBar() {
     lcd.println("[ Reproduzindo arquivos do LittleFS ]");
   }
 
+  // Varredura Wi-Fi assincrona: o desenho apenas mostra o ultimo resultado.
+  struct WifiAnalyzerEntry {
+    String ssid;
+    int rssi;
+    bool open;
+  };
+  WifiAnalyzerEntry wifiAnalyzerList[8];
+  int wifiAnalyzerCount = 0;
+  bool wifiAnalyzerScanning = false;
+  bool wifiAnalyzerHasResult = false;
+  unsigned long wifiAnalyzerLastScan = 0;
+
+  void updateWifiAnalyzer(unsigned long now) {
+    if (currentScreen != STATE_WIFI_ANALYZER) return;
+
+    if (wifiAnalyzerScanning) {
+      int found = WiFi.scanComplete();
+      if (found == WIFI_SCAN_RUNNING) return;
+      wifiAnalyzerScanning = false;
+      wifiAnalyzerHasResult = true;
+      wifiAnalyzerLastScan = now;
+      wifiAnalyzerCount = found > 0 ? min(found, 8) : 0;
+      for (int i = 0; i < wifiAnalyzerCount; ++i) {
+        wifiAnalyzerList[i].ssid = WiFi.SSID(i);
+        wifiAnalyzerList[i].rssi = WiFi.RSSI(i);
+        wifiAnalyzerList[i].open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+      }
+      WiFi.scanDelete();
+      needsRedraw = true;
+      return;
+    }
+
+    if (wifiAnalyzerLastScan == 0 || now - wifiAnalyzerLastScan > 10000UL) {
+      // Nao desconecta a rede atual: so garante o modo estacao.
+      if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+      if (WiFi.scanNetworks(true) != WIFI_SCAN_FAILED) {
+        wifiAnalyzerScanning = true;
+      } else {
+        wifiAnalyzerLastScan = now;
+        wifiAnalyzerHasResult = true;
+        wifiAnalyzerCount = 0;
+        needsRedraw = true;
+      }
+    }
+  }
+
   void drawWifiAnalyzer() {
     lcd.setTextColor(TFT_GREEN, TFT_BLACK);
     lcd.setTextSize(2);
@@ -2787,27 +3490,222 @@ void drawStatusBar() {
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setCursor(40, 120);
-    lcd.println("Escaneando redes proximas...");
+    lcd.println(tr(wifiAnalyzerScanning ? "Escaneando redes proximas..."
+                                        : "Redes proximas (atualiza a cada 10 s)"));
 
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    int n = WiFi.scanNetworks();
-    int yPos = 160;
-    if (n == 0) {
-      lcd.setCursor(40, yPos);
-      lcd.println("Nenhuma rede encontrada.");
+    lcd.setTextColor(TFT_GREEN, TFT_BLACK);
+    lcd.setCursor(40, 138);
+    if (WiFi.status() == WL_CONNECTED) {
+      lcd.print("Conectado: ");
+      lcd.print(WiFi.SSID());
+    } else if (!wifiConnectStatus.isEmpty()) {
+      lcd.setTextColor(TFT_ORANGE, TFT_BLACK);
+      lcd.print(wifiConnectStatus);
     } else {
-      for (int i = 0; i < min(n, 8); ++i) {
+      lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+      lcd.print(tr("Toque numa rede para conectar"));
+    }
+
+    int yPos = 160;
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    if (!wifiAnalyzerHasResult) {
+      lcd.setCursor(40, yPos);
+      lcd.println(tr("Aguardando primeira varredura..."));
+    } else if (wifiAnalyzerCount == 0) {
+      lcd.setCursor(40, yPos);
+      lcd.println(tr("Nenhuma rede encontrada."));
+    } else {
+      for (int i = 0; i < wifiAnalyzerCount; ++i) {
+        focusAdd(36, yPos - 4, 368, 22);
         lcd.setCursor(40, yPos);
         lcd.print(i + 1);
         lcd.print(": ");
-        lcd.print(WiFi.SSID(i));
+        lcd.print(wifiAnalyzerList[i].ssid);
         lcd.print(" (");
-        lcd.print(WiFi.RSSI(i));
+        lcd.print(wifiAnalyzerList[i].rssi);
         lcd.print("dBm)");
+        if (!wifiAnalyzerList[i].open) lcd.print(" *");
         yPos += 25;
       }
     }
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setCursor(134, 463);
+    lcd.print(tr("Toque abaixo para voltar"));
+  }
+
+  void handleWifiAnalyzerTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY > 450) {
+      setScreen(STATE_MENU);
+      return;
+    }
+    if (touchX < 30 || touchX > 400) return;
+    for (int i = 0; i < wifiAnalyzerCount; ++i) {
+      int rowY = 160 + i * 25;
+      if (touchY >= rowY - 4 && touchY <= rowY + 18) {
+        wifiSetupSsid = wifiAnalyzerList[i].ssid;
+        wifiConnectStatus = "";
+        // Preenche a senha salva apenas se for a mesma rede.
+        bool sameAsSaved = wifiSetupSsid == preferences.getString("wifi_ssid", "");
+        wifiPasswordInput = sameAsSaved ? preferences.getString("wifi_password", "") : "";
+        wifiKeyboardPage = 0;
+        wifiKeyboardUpper = false;
+        setScreen(STATE_WIFI_PASSWORD);
+        if (wifiAnalyzerList[i].open) {
+          wifiPasswordInput = "";
+          connectWifiFromPassword();
+        }
+        needsRedraw = true;
+        return;
+      }
+    }
+  }
+
+  const char* const WIFI_KB_LETTERS[4] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
+  const char* const WIFI_KB_SYMBOLS[4] = {"!@#$%^&*()", "-_=+[]{};:", ".,?/\\|<>'\"", "~`^"};
+  const int WIFI_KB_TOP = 108;
+  const int WIFI_KB_ROW_STEP = 42;
+  const int WIFI_KB_KEY_W = 35;
+  const int WIFI_KB_KEY_STEP = 39;
+  const int WIFI_KB_BOTTOM = 276;
+
+  const char* wifiKbRow(int row) {
+    return wifiKeyboardPage == 0 ? WIFI_KB_LETTERS[row] : WIFI_KB_SYMBOLS[row];
+  }
+
+  int wifiKbRowX0(int keyCount) {
+    return (LCD_WIDTH - (keyCount * WIFI_KB_KEY_W + (keyCount - 1) * 4)) / 2;
+  }
+
+  // Tecla sob o toque: letra/simbolo ou um dos codigos SYM, SHIFT, SPACE, DEL, OK.
+  String wifiKeyAt(uint16_t x, uint16_t y) {
+    if (y >= WIFI_KB_BOTTOM && y <= WIFI_KB_BOTTOM + 36) {
+      if (x >= 12 && x <= 71) return "SYM";
+      if (x >= 76 && x <= 125) return "SHIFT";
+      if (x >= 130 && x <= 259) return "SPACE";
+      if (x >= 264 && x <= 323) return "DEL";
+      if (x >= 328 && x <= 397) return "OK";
+      return "";
+    }
+    if (y < WIFI_KB_TOP) return "";
+    int row = (y - WIFI_KB_TOP) / WIFI_KB_ROW_STEP;
+    if (row < 0 || row > 3 || (y - WIFI_KB_TOP) % WIFI_KB_ROW_STEP > 36) return "";
+    const char* keys = wifiKbRow(row);
+    int n = strlen(keys);
+    int x0 = wifiKbRowX0(n);
+    if (x < x0) return "";
+    int col = (x - x0) / WIFI_KB_KEY_STEP;
+    if (col >= n || (x - x0) % WIFI_KB_KEY_STEP > WIFI_KB_KEY_W - 1) return "";
+    char c = keys[col];
+    if (wifiKeyboardPage == 0 && wifiKeyboardUpper && c >= 'a' && c <= 'z') {
+      c = c - 'a' + 'A';
+    }
+    return String(c);
+  }
+
+  void connectWifiFromPassword() {
+    if (wifiSetupSsid.isEmpty()) return;
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect();
+    WiFi.begin(wifiSetupSsid.c_str(), wifiPasswordInput.c_str());
+    wifiConnectPending = true;
+    wifiConnectStartedAt = millis();
+    wifiConnectStatus = String(tr("Conectando..."));
+    needsRedraw = true;
+  }
+
+  void drawWifiPassword() {
+    lcd.fillScreen(TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
+    lcd.setCursor(12, 22);
+    lcd.print(tr("< VOLTAR"));
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setCursor(100, 22);
+    String ssidLine = String(tr("Rede: ")) + wifiSetupSsid;
+    if (ssidLine.length() > 40) ssidLine = ssidLine.substring(0, 40);
+    lcd.print(ssidLine);
+
+    lcd.setTextColor(wifiConnectPending ? TFT_ORANGE : TFT_GREEN, TFT_BLACK);
+    lcd.setCursor(12, 48);
+    lcd.print(wifiConnectStatus.isEmpty() ? String(tr("Toque OK para conectar")) : wifiConnectStatus);
+
+    // Campo da senha: mostra o fim do texto se ele for longo.
+    lcd.drawRoundRect(12, 60, 386, 36, 8, appearanceAccentColor());
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(2);
+    String shown = wifiPasswordInput;
+    if (shown.length() > 28) shown = shown.substring(shown.length() - 28);
+    lcd.setCursor(20, 70);
+    lcd.print(shown);
+    lcd.print("_");
+
+    for (int row = 0; row < 4; ++row) {
+      const char* keys = wifiKbRow(row);
+      int n = strlen(keys);
+      int x0 = wifiKbRowX0(n);
+      int y = WIFI_KB_TOP + row * WIFI_KB_ROW_STEP;
+      for (int col = 0; col < n; ++col) {
+        int x = x0 + col * WIFI_KB_KEY_STEP;
+        char c = keys[col];
+        if (wifiKeyboardPage == 0 && wifiKeyboardUpper && c >= 'a' && c <= 'z') c = c - 'a' + 'A';
+        focusAdd(x, y, WIFI_KB_KEY_W, 36);
+        lcd.fillRoundRect(x, y, WIFI_KB_KEY_W, 36, 6, 0x1082);
+        lcd.setTextColor(TFT_WHITE, 0x1082);
+        lcd.setTextSize(2);
+        lcd.setCursor(x + 11, y + 10);
+        lcd.print(c);
+      }
+    }
+
+    struct BottomKey { int x; int w; const char* label; };
+    const BottomKey bottom[5] = {
+      {12, 60, wifiKeyboardPage == 0 ? "#+=" : "ABC"},
+      {76, 50, "SHIFT"},
+      {130, 130, nullptr},
+      {264, 60, nullptr},
+      {328, 70, "OK"},
+    };
+    for (int i = 0; i < 5; ++i) {
+      const char* label = bottom[i].label;
+      if (i == 2) label = tr("ESPACO");
+      if (i == 3) label = tr("APAGAR");
+      uint16_t fill = i == 4 ? appearanceAccentColor() : 0x2104;
+      focusAdd(bottom[i].x, WIFI_KB_BOTTOM, bottom[i].w, 36);
+      lcd.fillRoundRect(bottom[i].x, WIFI_KB_BOTTOM, bottom[i].w, 36, 6, fill);
+      lcd.setTextColor(TFT_WHITE, fill);
+      lcd.setTextSize(1);
+      lcd.setCursor(bottom[i].x + bottom[i].w / 2 - static_cast<int>(strlen(label)) * 3, WIFI_KB_BOTTOM + 14);
+      lcd.print(label);
+    }
+
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
+    lcd.setCursor(60, 330);
+    lcd.print(tr("Toque OK para conectar"));
+  }
+
+  void handleWifiPasswordTouch(uint16_t touchX, uint16_t touchY) {
+    if (touchY >= 10 && touchY <= 44 && touchX <= 110) {
+      setScreen(STATE_WIFI_ANALYZER);
+      return;
+    }
+    String key = wifiKeyAt(touchX, touchY);
+    if (key.isEmpty()) return;
+    if (key == "SYM") {
+      wifiKeyboardPage = wifiKeyboardPage == 0 ? 1 : 0;
+    } else if (key == "SHIFT") {
+      wifiKeyboardUpper = !wifiKeyboardUpper;
+    } else if (key == "SPACE") {
+      if (wifiPasswordInput.length() < 63) wifiPasswordInput += ' ';
+    } else if (key == "DEL") {
+      if (wifiPasswordInput.length() > 0) wifiPasswordInput.remove(wifiPasswordInput.length() - 1);
+    } else if (key == "OK") {
+      connectWifiFromPassword();
+      return;
+    } else if (wifiPasswordInput.length() < 63) {
+      wifiPasswordInput += key;
+    }
+    needsRedraw = true;
   }
 
   void drawWallpapers() {
@@ -3171,6 +4069,7 @@ void saveUserName() {
   nameInput = userName;
   nameStatus = "";
   editingUserName = false;
+  needsRedraw = true;
   setScreen(nameEditReturnScreen);
 }
 
@@ -3255,6 +4154,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
         nameInput = userName;
         nameStatus = "";
         editingUserName = false;
+        needsRedraw = true;
         setScreen(nameEditReturnScreen);
       }
     }
@@ -3514,7 +4414,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setTextColor(TFT_RED, 0x4000);
     lcd.setTextSize(2);
     lcd.setCursor(72, 300);
-    lcd.print("--");
+    if (max30102FingerPresent && measuredHeartRate > 0) {
+      lcd.print(measuredHeartRate);
+    } else {
+      lcd.print("--");
+    }
     lcd.setTextSize(1);
     lcd.setCursor(64, 332);
     lcd.print("BPM");
@@ -3523,7 +4427,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setTextColor(TFT_GREEN, 0x0220);
     lcd.setTextSize(2);
     lcd.setCursor(180, 300);
-    lcd.print("78");
+    lcd.print(dailyStepCount);
     lcd.setTextSize(1);
     lcd.setCursor(172, 332);
     lcd.print("PASSOS");
@@ -3532,7 +4436,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setTextColor(appearanceAccentColor(), 0x015F);
     lcd.setTextSize(2);
     lcd.setCursor(292, 300);
-    lcd.print("100");
+    if (max30102FingerPresent && estimatedSpO2 > 0) {
+      lcd.print(estimatedSpO2);
+    } else {
+      lcd.print("--");
+    }
     lcd.setTextSize(1);
     lcd.setCursor(282, 332);
     lcd.print("SPO2%");
@@ -3549,17 +4457,31 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
   void drawAod() {
     lcd.fillScreen(TFT_BLACK);
     struct tm timeinfo;
-    char timeStr[10] = "12:00";
-    if (getLocalTime(&timeinfo, 0)) {
+    bool hasTime = getLocalTime(&timeinfo, 0);
+    char timeStr[10] = "--:--";
+    char dateStr[32] = "";
+    const char* weekday = "";
+    if (hasTime) {
       strftime(timeStr, sizeof(timeStr), "%H:%M", &timeinfo);
+      weekday = weekdayName(timeinfo.tm_wday);
+      if (appLanguage == LANG_EN) {
+        snprintf(dateStr, sizeof(dateStr), "%s %d", monthShortName(timeinfo.tm_mon), timeinfo.tm_mday);
+      } else {
+        snprintf(dateStr, sizeof(dateStr), "%d %s", timeinfo.tm_mday, monthShortName(timeinfo.tm_mon));
+      }
     }
+    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor((LCD_WIDTH - static_cast<int>(strlen(weekday)) * 12) / 2, 130);
+    lcd.print(weekday);
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(5);
-    lcd.setCursor(90, 205);
+    lcd.setCursor((LCD_WIDTH - 5 * 30) / 2, 180);
     lcd.print(timeStr);
-    lcd.setTextSize(1);
-    lcd.setCursor(160, 275);
-    lcd.print("AOD");
+    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(2);
+    lcd.setCursor((LCD_WIDTH - static_cast<int>(strlen(dateStr)) * 12) / 2, 310);
+    lcd.print(dateStr);
   }
 
   void spawnSnakeFood() {
@@ -3885,6 +4807,7 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     static const char* const arrows[] = {"<", "^", "v", ">"};
     for (int i = 0; i < 4; ++i) {
       int x = 22 + i * 94;
+      focusAdd(x, 393, 82, 48);
       lcd.fillRoundRect(x, 393, 82, 48, 10, 0x1082);
       lcd.drawRoundRect(x, 393, 82, 48, 10, appearanceAccentColor());
       lcd.setTextColor(TFT_WHITE, 0x1082);
@@ -3938,7 +4861,21 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     }
   }
 
+  void drawPetHeart(int x, int y, uint16_t color) {
+    lcd.fillCircle(x - 4, y, 4, color);
+    lcd.fillCircle(x + 4, y, 4, color);
+    lcd.fillTriangle(x - 8, y + 2, x + 8, y + 2, x, y + 12, color);
+  }
+
   void drawTamagotchi() {
+    unsigned long now = millis();
+    bool playing = petAction >= 0 && now < petActionUntil;
+    int phase = playing ? static_cast<int>((1200UL - (petActionUntil - now)) / 60UL) : 0;
+    int bounce = static_cast<int>(sin(now / 280.0) * 4.0);  // respiracao suave
+    int cy = 169 + bounce;
+    bool sleeping = playing && petAction == 2;
+    bool blink = (now % 3200UL) < 140UL;
+
     lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
@@ -3950,14 +4887,49 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.print("Cuide do seu bichinho!");
 
     uint16_t petColor = petHappiness < 25 ? TFT_ORANGE : appearanceAccentColor();
-    lcd.fillCircle(205, 169, 54, petColor);
-    lcd.fillCircle(167, 127, 17, petColor);
-    lcd.fillCircle(243, 127, 17, petColor);
-    lcd.fillCircle(188, 160, 5, TFT_BLACK);
-    lcd.fillCircle(222, 160, 5, TFT_BLACK);
-    lcd.drawLine(194, 184, 201, 190, TFT_BLACK);
-    lcd.drawLine(201, 190, 209, 190, TFT_BLACK);
-    lcd.drawLine(209, 190, 216, 184, TFT_BLACK);
+    lcd.fillCircle(205, cy, 54, petColor);
+    lcd.fillCircle(167, cy - 42, 17, petColor);
+    lcd.fillCircle(243, cy - 42, 17, petColor);
+    if (sleeping || blink) {
+      lcd.drawLine(180, cy - 9, 196, cy - 9, TFT_BLACK);
+      lcd.drawLine(214, cy - 9, 230, cy - 9, TFT_BLACK);
+    } else {
+      lcd.fillCircle(188, cy - 9, 5, TFT_BLACK);
+      lcd.fillCircle(222, cy - 9, 5, TFT_BLACK);
+    }
+    if (petHappiness < 25) {  // boca triste
+      lcd.drawLine(194, cy + 21, 201, cy + 15, TFT_BLACK);
+      lcd.drawLine(201, cy + 15, 209, cy + 15, TFT_BLACK);
+      lcd.drawLine(209, cy + 15, 216, cy + 21, TFT_BLACK);
+    } else {  // boca feliz
+      lcd.drawLine(194, cy + 15, 201, cy + 21, TFT_BLACK);
+      lcd.drawLine(201, cy + 21, 209, cy + 21, TFT_BLACK);
+      lcd.drawLine(209, cy + 21, 216, cy + 15, TFT_BLACK);
+    }
+
+    if (playing) {
+      if (petAction == 0) {  // comida: pedacos caindo
+        for (int i = 0; i < 3; ++i) {
+          int fy = 120 + ((phase * 9 + i * 35) % 90);
+          lcd.fillCircle(165 + i * 40, fy, 5, TFT_YELLOW);
+        }
+      } else if (petAction == 1) {  // brincar: coracoes subindo
+        for (int i = 0; i < 2; ++i) {
+          drawPetHeart(150 + i * 110, 200 - ((phase * 5 + i * 20) % 50), TFT_MAGENTA);
+        }
+      } else if (petAction == 2) {  // dormir: Zzz
+        lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+        lcd.setTextSize(2);
+        lcd.setCursor(300, 120 - (phase % 12));
+        lcd.print("z");
+        lcd.setCursor(316, 100 - (phase % 12));
+        lcd.print("z");
+      } else if (petAction == 3) {  // banho: bolhas
+        for (int i = 0; i < 4; ++i) {
+          lcd.drawCircle(120 + i * 60, 200 - ((phase * 6 + i * 17) % 55), 6, TFT_CYAN);
+        }
+      }
+    }
 
     const char* mood = petHunger < 25 ? "Com fome" :
                        petEnergy < 25 ? "Cansado" :
@@ -3971,21 +4943,24 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     drawTamagotchiBar("Energia", petEnergy, 314, TFT_GREEN);
     drawTamagotchiBar("Limpeza", petCleanliness, 339, appearanceAccentColor());
 
-    static const char* const actions[] = {
-      "COMIDA", "BRINCAR", "DORMIR", "BANHO"
-    };
+    static const char* const actions[] = {"COMIDA", "BRINCAR", "DORMIR", "BANHO"};
     for (int i = 0; i < 4; ++i) {
       int x = 7 + i * 100;
-      lcd.fillRoundRect(x, 374, 96, 54, 10, 0x1082);
+      bool active = playing && petAction == i;
+      uint16_t fill = active ? appearanceAccentColor() : 0x1082;
+      focusAdd(x, 374, 96, 54);
+      lcd.fillRoundRect(x, 374, 96, 54, 10, fill);
       lcd.drawRoundRect(x, 374, 96, 54, 10, appearanceAccentColor());
-      lcd.setTextColor(TFT_WHITE, 0x1082);
+      const char* label = tr(actions[i]);
+      lcd.setTextColor(TFT_WHITE, fill);
       lcd.setTextSize(1);
-      lcd.setCursor(x + 48 - static_cast<int>(strlen(actions[i])) * 3, 397);
-      lcd.print(actions[i]);
+      lcd.setCursor(x + 48 - static_cast<int>(strlen(label)) * 3, 397);
+      lcd.print(label);
     }
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.setTextSize(1);
     lcd.setCursor(134, 463);
-    lcd.print("Toque abaixo para voltar");
+    lcd.print(tr("Toque abaixo para voltar"));
   }
 
   uint32_t secureRandomBelow(uint32_t upperBound) {
@@ -3998,17 +4973,28 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     return value % upperBound;
   }
 
+  void startDiceRoll() {
+    diceRolled = true;
+    diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+    diceAnimating = true;
+    diceAnimStart = millis();
+    needsRedraw = true;
+  }
+
   void drawDiceGame() {
+    // Durante a rolagem: o numero troca a cada frame e a caixa treme.
+    int shake = diceAnimating ? (((millis() / 45) % 2) ? 5 : -5) : 0;
     lcd.fillScreen(TFT_BLACK);
     lcd.setTextColor(appearanceAccentColor(), TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(148, 25);
-    lcd.print("DADOS");
+    lcd.print(tr("DADOS"));
 
     static const int faces[] = {6, 12, 20};
     for (int i = 0; i < 3; ++i) {
       int x = 25 + i * 120;
       uint16_t color = diceFaces == faces[i] ? appearanceAccentColor() : 0x2104;
+      focusAdd(x, 88, 110, 48);
       lcd.fillRoundRect(x, 88, 110, 48, 10, color);
       lcd.drawRoundRect(x, 88, 110, 48, 10, TFT_WHITE);
       lcd.setTextColor(TFT_WHITE, color);
@@ -4018,12 +5004,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       lcd.print(faces[i]);
     }
 
-    lcd.fillRoundRect(108, 166, 194, 194, 24, 0x2104);
-    lcd.drawRoundRect(108, 166, 194, 194, 24, appearanceAccentColor());
+    lcd.fillRoundRect(108 + shake, 166, 194, 194, 24, 0x2104);
+    lcd.drawRoundRect(108 + shake, 166, 194, 194, 24, appearanceAccentColor());
     lcd.setTextColor(TFT_WHITE, 0x2104);
     lcd.setTextSize(6);
-    String resultText = diceRolled ? String(diceResult) : "?";
-    lcd.setCursor(205 - static_cast<int>(resultText.length()) * 18, 230);
+    String resultText = diceAnimating ? String(random(1, diceFaces + 1))
+                      : (diceRolled ? String(diceResult) : "?");
+    lcd.setCursor(205 + shake - static_cast<int>(resultText.length()) * 18, 230);
     lcd.print(resultText);
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     lcd.setTextSize(2);
@@ -4031,14 +5018,16 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.print("D");
     lcd.print(diceFaces);
 
+    focusAdd(122, 401, 166, 48);
     lcd.fillRoundRect(122, 401, 166, 48, 12, appearanceAccentColor());
     lcd.setTextColor(TFT_WHITE, appearanceAccentColor());
+    lcd.setTextSize(2);
     lcd.setCursor(161, 416);
-    lcd.print("ROLAR");
+    lcd.print(tr("ROLAR"));
     lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     lcd.setTextSize(1);
     lcd.setCursor(134, 471);
-    lcd.print("Toque abaixo para voltar");
+    lcd.print(tr("Toque abaixo para voltar"));
   }
 
   void resetBreakout() {
@@ -4618,22 +5607,29 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     }
     if (touchY < 374 || touchY > 428) return;
 
-    if (touchX >= 7 && touchX < 107) {
+    int action = -1;
+    if (touchX >= 7 && touchX < 107) action = 0;
+    else if (touchX >= 107 && touchX < 207) action = 1;
+    else if (touchX >= 207 && touchX < 307) action = 2;
+    else if (touchX >= 307 && touchX <= 403) action = 3;
+    if (action < 0) return;
+
+    if (action == 0) {
       petHunger = min(100, petHunger + 25);
       petCleanliness = max(0, petCleanliness - 4);
-    } else if (touchX >= 107 && touchX < 207) {
+    } else if (action == 1) {
       petHappiness = min(100, petHappiness + 20);
       petEnergy = max(0, petEnergy - 14);
       petHunger = max(0, petHunger - 5);
-    } else if (touchX >= 207 && touchX < 307) {
+    } else if (action == 2) {
       petEnergy = min(100, petEnergy + 30);
       petHunger = max(0, petHunger - 4);
-    } else if (touchX >= 307 && touchX <= 403) {
+    } else {
       petCleanliness = min(100, petCleanliness + 35);
       petHappiness = min(100, petHappiness + 3);
-    } else {
-      return;
     }
+    petAction = action;
+    petActionUntil = millis() + 1200UL;
     saveTamagotchi();
     needsRedraw = true;
   }
@@ -4648,16 +5644,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       else if (touchX >= 145 && touchX <= 255) diceFaces = 12;
       else if (touchX >= 265 && touchX <= 375) diceFaces = 20;
       else return;
-      diceRolled = true;
-      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+      startDiceRoll();
     } else if (touchY >= 166 && touchY <= 360) {
       if (touchX < 108 || touchX > 302) return;
-      diceRolled = true;
-      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+      startDiceRoll();
     } else if (touchY >= 401 && touchY <= 449) {
       if (touchX < 122 || touchX > 288) return;
-      diceRolled = true;
-      diceResult = static_cast<int>(secureRandomBelow(diceFaces)) + 1;
+      startDiceRoll();
     } else {
       return;
     }
@@ -4904,6 +5897,8 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
   }
 
   void drawSettings() {
+    focusAdd(40, 70, 330, 26);    // brilho
+    focusAdd(240, 130, 160, 20);  // idioma
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
     lcd.setTextSize(2);
     lcd.setCursor(110, 30);
@@ -4924,6 +5919,10 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
     lcd.setCursor(40, 136);
     lcd.print("Modo Economia: ");
     lcd.println(powerSavingMode ? "ATIVADO" : "DESLIGADO");
+    lcd.setCursor(250, 136);
+    lcd.print(tr("Idioma"));
+    lcd.print(": ");
+    lcd.print(appLanguage == LANG_PT ? "PT" : appLanguage == LANG_EN ? "EN" : "ES");
     lcd.setCursor(40, 164);
     lcd.print("Timeout Tela: ");
     lcd.print(screenTimeoutSeconds);
@@ -5055,6 +6054,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
     lcd.setTextSize(1);
     lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+    if (!littleFsReady) {
+      lcd.setCursor(40, 130);
+      lcd.println("LittleFS indisponivel (nao montado).");
+      return;
+    }
 
     File root = LittleFS.open("/");
     if (!root || !root.isDirectory()) {
@@ -6320,9 +7324,24 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
       }
 
       size_t byteCount = frames * 2 * sizeof(int16_t);
-      if (bleepI2S.write(reinterpret_cast<const uint8_t*>(samples), byteCount) != byteCount) {
+      const uint8_t* chunk = reinterpret_cast<const uint8_t*>(samples);
+      size_t sent = 0;
+      int idleRounds = 0;
+      // write() pode aceitar so parte do bloco quando o DMA esta cheio: reenvia o resto.
+      while (sent < byteCount && idleRounds < 50) {
+        size_t written = bleepI2S.write(chunk + sent, byteCount - sent);
+        if (written == 0) {
+          ++idleRounds;
+          delay(2);
+        } else {
+          sent += written;
+          idleRounds = 0;
+        }
+      }
+      if (sent != byteCount) {
         bleepStatus = "Falha ao enviar audio";
-        Serial.println("Bleep Mixer: envio de audio incompleto.");
+        Serial.printf("Bleep Mixer: envio de audio incompleto (%u de %u bytes).\n",
+                      static_cast<unsigned>(sent), static_cast<unsigned>(byteCount));
         needsRedraw = true;
         return;
       }
@@ -6667,6 +7686,13 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
 
   void openAppCatalogScreen(AppState screen) {
     if (screen != STATE_APP_STORE && screen != STATE_INSTALLED_APPS) return;
+    if (!littleFsReady) {
+      appPackageCount = 0;
+      appStoreStatus = "LittleFS indisponivel";
+      setScreen(screen);
+      needsRedraw = true;
+      return;
+    }
     appPackageCount = 0;
     appStoreStatus = WiFi.status() == WL_CONNECTED
       ? "Conectando ao catalogo..."
@@ -6916,6 +7942,11 @@ void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
   void launchInstalledPackage(const String& appId) {
     if (!isValidAppId(appId)) {
       appStoreStatus = "Identificador invalido";
+      return;
+    }
+    if (!littleFsReady) {
+      appStoreStatus = "LittleFS indisponivel";
+      needsRedraw = true;
       return;
     }
     String path = String("/apps/installed/") + appId + ".json";
@@ -8152,6 +9183,13 @@ void drawNotesEditor() {
         lastActivityTime = millis();  // Acorda a tela e renova timeout
 
         // Gestos: nao devem acionar botoes sob o ponto onde o dedo iniciou.
+        // 2048: deslizar move as pecas. 0x03 esquerda, 0x02 direita, 0x04 cima, 0x01 baixo.
+        if (gesture != 0x00 && !screenIsOff && currentScreen == STATE_GAME_2048) {
+          int direction = gesture == 0x03 ? 0 : gesture == 0x02 ? 1 : gesture == 0x04 ? 2 : 3;
+          move2048Game(direction);
+          needsRedraw = true;
+          return;
+        }
         if (gesture != 0x00 && !screenIsOff) {
           if (currentScreen == STATE_WELCOME || currentScreen == STATE_NOTE_EDITOR) {
             return;  // teclado: deslizes sao ignorados
@@ -8183,9 +9221,7 @@ void drawNotesEditor() {
         }
 
         if (screenIsOff) {
-          screenIsOff = false;
-          applyScreenBrightness();
-          setScreen(previousScreen == STATE_AOD ? STATE_WATCH_FACE : previousScreen);
+          wakeFromSleep();
           return;
         }
 
@@ -8206,6 +9242,14 @@ void drawNotesEditor() {
               return;
             }
           }
+        }
+        if (currentScreen == STATE_WIFI_ANALYZER) {
+          handleWifiAnalyzerTouch(touchX, touchY);
+          return;
+        }
+        if (currentScreen == STATE_WIFI_PASSWORD) {
+          handleWifiPasswordTouch(touchX, touchY);
+          return;
         }
         if (currentScreen == STATE_SNAKE) {
           handleSnakeTouch(touchX, touchY);
@@ -8724,6 +9768,14 @@ void drawNotesEditor() {
         }
 
         if (currentScreen == STATE_SETTINGS &&
+            touchX >= 240 && touchX <= 400 &&
+            touchY >= 130 && touchY <= 150) {
+          appLanguage = (appLanguage + 1) % LANG_COUNT;
+          saveSettings();
+          needsRedraw = true;
+          return;
+        }
+        if (currentScreen == STATE_SETTINGS &&
             touchX >= 40 && touchX <= 370 &&
             touchY >= 70 && touchY <= 96) {
           if (touchX < LCD_WIDTH / 2) {
@@ -8915,8 +9967,8 @@ void drawNotesEditor() {
               else if (tile == 7) setScreen(STATE_WIFI_ANALYZER);
               else if (tile == 8) setScreen(STATE_TODO_LIST);
             } else if (menuPage == 2) {
-              if (tile == 0) launchInstalledPackage("bleep-mixer");
-              else if (tile == 1) launchInstalledPackage("gps-viewer");
+              if (tile == 0) openPreferBuiltin("bleep-mixer", STATE_BLEEP_MIXER);
+              else if (tile == 1) openPreferBuiltin("gps-viewer", STATE_GPS_VIEWER);
               else if (tile == 2) {
                 launchInstalledPackage("i2c-scanner");
               } else if (tile == 3) setScreen(STATE_INSTRUMENT_TUNER);
@@ -9086,9 +10138,7 @@ void drawNotesEditor() {
         touchLastRepeat = now;
         if (screenIsOff) {
           // O primeiro toque so acorda a tela e nao aciona nada.
-          screenIsOff = false;
-          applyScreenBrightness();
-          setScreen(previousScreen == STATE_AOD ? STATE_WATCH_FACE : previousScreen);
+          wakeFromSleep();
           touchSwallow = true;
           return;
         }
