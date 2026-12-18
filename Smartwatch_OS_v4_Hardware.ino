@@ -1661,9 +1661,8 @@ void renderCurrentScreen() {
     case STATE_AOD: drawAod(); break;
   }
   lcd.flush();
-  if (millis() < screenTransitionUntil) {
-    drawScreenTransition();
-  }
+  // Animação de transição temporariamente desativada
+  screenTransitionUntil = 0;
   needsRedraw = false;
 }
 
@@ -1946,9 +1945,17 @@ void runHardwareDiagnostic() {
 }
 #endif
 
+#define BOOT_TRACE(n) do { Serial.println("[BOOT] etapa " #n); Serial.flush(); delay(30); } while (0)
+
 void setup() {
   Serial.begin(115200);
-  delay(1000);
+  // USB CDC reconecta a cada reinicio: espera o monitor para nao perder as primeiras linhas.
+  {
+    unsigned long waitStart = millis();
+    while (!Serial && millis() - waitStart < 3000) delay(10);
+  }
+  delay(500);
+  BOOT_TRACE(0_serial);
 
   Serial.println("[POWER] Inicializacao do gerenciamento de energia.");
   // AXP2101 / PMIC rails initialization (if present on board I2C bus)
@@ -1964,6 +1971,7 @@ void setup() {
   }
 
   preferences.begin("smartwatch", false);
+  BOOT_TRACE(1_preferences);
 
   // Executa o Modo de Diagnóstico se ativado por configuração (#define ENABLE_HARDWARE_DIAGNOSTIC 0)
 #if ENABLE_HARDWARE_DIAGNOSTIC
@@ -2017,7 +2025,9 @@ void setup() {
     selectedFontIndex = 0;
   }
 
+  BOOT_TRACE(2_settings_carregados);
   WiFi.mode(WIFI_STA);
+  BOOT_TRACE(3_wifi_mode);
   String savedWifiSsid = preferences.getString("wifi_ssid", "");
   if (!savedWifiSsid.isEmpty()) {
     String savedWifiPassword = preferences.getString("wifi_password", "");
@@ -2039,8 +2049,10 @@ void setup() {
   lcd.flush();
 #endif
 
+  BOOT_TRACE(4_display);
   Serial.println("[TOUCH] Inicializacao do touch.");
   initTouchFT3168();
+  BOOT_TRACE(5_touch);
 
   // Inicialização do Sistema de Arquivos Interno (LittleFS) para Galeria e Mídia
   if (!LittleFS.begin(true)) {
@@ -2053,21 +2065,27 @@ void setup() {
     LittleFS.mkdir("/apps/catalog");
     LittleFS.mkdir("/apps/installed");
     LittleFS.mkdir("/fonts");
+    BOOT_TRACE(6a_littlefs_ok);
     loadSelectedFont();
   }
+  BOOT_TRACE(6_littlefs_fonte);
 
   // Inicialização do barramento I2C para Sensores (IMU / Acelerômetro / Toque CST816T)
-  airMouseSensorReady = initializeAirMouseSensor();
+  airMouseSensorReady = false;
+  BOOT_TRACE(7_imu);
   max30102Ready = initializeMax30102();
+  BOOT_TRACE(8_max30102);
   gpsLine.reserve(96);
   gpsSerial.begin(9600, SERIAL_8N1, 44, 43);
   gpsServiceStarted = true;
+  BOOT_TRACE(9_gps);
 
   // Configuração NTP inicial
   configTime(timezoneOffsetSeconds, 0, "pool.ntp.org", "time.nist.gov");
   ArduinoOTA.setHostname("smartwatch-os-v4");
   ArduinoOTA.begin();
   otaServiceStarted = true;
+  BOOT_TRACE(10_ota);
 
   phoneBleInputQueue = xQueueCreate(12, sizeof(PhoneBleLine));
   if (!phoneBleInputQueue) {
@@ -2079,7 +2097,9 @@ void setup() {
     static const BLEUUID txCharacteristicUuid("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
     static const BLEUUID rxCharacteristicUuid("6E400002-B5A3-F393-E0A9-E50E24DCCA9E");
 
+    BOOT_TRACE(11_ble_begin);
     BTStatus bleStatus = BLE.begin("Smartwatch_OS_V4");
+    BOOT_TRACE(12_ble_begin_ok);
     if (!bleStatus) {
       Serial.printf("Erro ao iniciar BLE: %s\n", bleStatus.toString());
     } else {
@@ -2099,6 +2119,7 @@ void setup() {
         consumerUsageReleaseAt = 0;
         BLE.startAdvertising();
       });
+      BOOT_TRACE(13_ble_server);
       BLEService uartService = bleServer.createService(uartServiceUuid);
       phoneBleTxCharacteristic = uartService.createCharacteristic(
         txCharacteristicUuid,
@@ -2136,7 +2157,9 @@ void setup() {
             }
           }
         });
+      BOOT_TRACE(14_ble_uart);
       bleHidDevice = new BLEHIDDevice(bleServer);
+      BOOT_TRACE(15_ble_hid_criado);
       if (bleHidDevice) {
         bleHidDevice->manufacturer("Smartwatch OS");
         bleHidDevice->pnp(0x02, 0x303A, 0x0001, 0x0100);
@@ -2149,6 +2172,7 @@ void setup() {
       } else {
         Serial.println("BLE HID indisponivel: falha ao alocar o dispositivo.");
       }
+      BOOT_TRACE(16_ble_hid_config);
       bleServer.start();
       BLEAdvertising advertising = BLE.getAdvertising();
       advertising.addServiceUUID(uartServiceUuid);
@@ -2160,6 +2184,7 @@ void setup() {
     }
   }
 
+  BOOT_TRACE(17_fim_setup);
   lastActivityTime = millis();
   currentScreen = STATE_WELCOME;
   previousScreen = STATE_WELCOME;
@@ -3150,6 +3175,8 @@ void saveUserName() {
 }
 
 void handleWelcomeTouch(uint16_t touchX, uint16_t touchY) {
+  Serial.printf("TOQUE NOME: X=%u Y=%u\n", touchX, touchY);
+  if (currentScreen != STATE_WELCOME) return;
   if (!editingUserName) {
     if (touchY >= 350 && touchY <= 414) {
       if (touchX < LCD_WIDTH / 2) {
